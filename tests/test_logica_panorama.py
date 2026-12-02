@@ -488,3 +488,9 @@ def test_processar_panorama_trata_compras_direta_como_compra_direta():
   resultado = processar_panorama(df, df_crit, df_ped, HOJE)
 
   assert list(resultado["df"]["CRITICIDADE"]) == ["COMPRA DIRETA", "COMPRA DIRETA"]
+
+
+def test_centro_de_custo_1217_e_do_ednilson():
+  from logica_panorama import MAPA_COMPRADORES
+
+  assert MAPA_COMPRADORES["1217"] == "Ednilson"
