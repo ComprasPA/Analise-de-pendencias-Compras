@@ -14,8 +14,10 @@ from google.oauth2.service_account import Credentials
 import estilo
 import indicadores_mercado
 from painel_criticidade import renderizar_criticidade_solicitacoes
+from logica_criticidade import rotulo_mes
 from logica_panorama import (
     COL_COTACAO,
+    COMPRADORES,
     COL_DT_EMISSAO,
     LIMITE_SLA_DIAS,
     LIMITE_SLA_PADRAO,
@@ -245,6 +247,7 @@ if df is not None:
     sla_geral_rot = resultado["sla_geral_rot"]
     sla_geral_emg = resultado["sla_geral_emg"]
     snapshot_atual = resultado["snapshot_atual"]
+    pedidos_mensais = resultado["pedidos_mensais"]
 
     # Salva o snapshot de hoje e lê o de ontem numa aba da própria planilha
     # (não em disco local - o Streamlit Cloud tem disco efêmero e qualquer
@@ -463,221 +466,14 @@ if df is not None:
     st.markdown("<br>", unsafe_allow_html=True)
 
     st.markdown("---")
-    row2_c1, row2_c2 = st.columns(2)
-
-    with row2_c1:
-      st.markdown(
-          '<div class="section-header">TOP 10 CC (VOLUME DE ITENS EM ABERTO)</div>',
-          unsafe_allow_html=True,
-      )
-      cc_volume = (
-          df_aberto.groupby("CC_clean")
-          .size()
-          .reset_index(name="Quantidade")
-          .sort_values(by="Quantidade", ascending=False)
-          .head(10)
-      )
-      cc_volume["CC_clean"] = cc_volume["CC_clean"].astype(str)
-
-      cores_barras = ["#2563eb"] + ["#f97316"] * (len(cc_volume) - 1)
-      fig_cc_it = go.Figure(
-          go.Bar(
-              x=cc_volume.sort_values(by="Quantidade", ascending=True)[
-                  "Quantidade"
-              ],
-              y=cc_volume.sort_values(by="Quantidade", ascending=True)[
-                  "CC_clean"
-              ],
-              orientation="h",
-              text=cc_volume.sort_values(by="Quantidade", ascending=True)[
-                  "Quantidade"
-              ],
-              textposition="outside",
-              cliponaxis=False,
-              textfont=dict(
-                  size=11,
-                  color=cor_texto_grafico,
-                  family=familia_fonte_grafico,
-              ),
-              marker_color=cores_barras[::-1],
-          )
-      )
-      fig_cc_it.update_layout(
-          xaxis_title="Qtd. Itens em aberto",
-          yaxis_title="",
-          plot_bgcolor="rgba(0,0,0,0)",
-          paper_bgcolor="rgba(0,0,0,0)",
-          font=dict(color=cor_texto_grafico),
-          margin=dict(l=5, r=34, t=10, b=10),
-          height=320,
-          xaxis=dict(
-              showgrid=True,
-              gridcolor=tokens_tema["grade"],
-          ),
-          yaxis=dict(
-              type="category",
-              tickfont=dict(
-                  family=familia_fonte_grafico,
-                  size=10,
-                  color=cor_texto_grafico,
-              ),
-          ),
-      )
-      st.plotly_chart(
-          fig_cc_it,
-          use_container_width=True,
-          config={"displayModeBar": False},
-          key="plotly_top10_cc_volume",
-      )
-
-    with row2_c2:
-      st.markdown(
-          '<div class="section-header">TOP 10 CC (QTD. REQUISIÇÕES EM ABERTO)</div>',
-          unsafe_allow_html=True,
-      )
-      cc_scs = (
-          unique_scs_aberto.groupby("CC_clean")[col_sc]
-          .nunique()
-          .reset_index(name="Qtd_SCs")
-          .sort_values(by="Qtd_SCs", ascending=False)
-          .head(10)
-      )
-      cc_scs["CC_clean"] = cc_scs["CC_clean"].astype(str)
-
-      cores_barras_sc = ["#3b82f6"] + ["#0d9488"] * (len(cc_scs) - 1)
-      fig_cc_sc = go.Figure(
-          go.Bar(
-              x=cc_scs.sort_values(by="Qtd_SCs", ascending=True)["Qtd_SCs"],
-              y=cc_scs.sort_values(by="Qtd_SCs", ascending=True)["CC_clean"],
-              orientation="h",
-              text=cc_scs.sort_values(by="Qtd_SCs", ascending=True)["Qtd_SCs"],
-              textposition="outside",
-              cliponaxis=False,
-              textfont=dict(
-                  size=11,
-                  color=cor_texto_grafico,
-                  family=familia_fonte_grafico,
-              ),
-              marker_color=cores_barras_sc[::-1],
-          )
-      )
-      fig_cc_sc.update_layout(
-          xaxis_title="Qtd. Requisições (SCs) em aberto",
-          yaxis_title="",
-          plot_bgcolor="rgba(0,0,0,0)",
-          paper_bgcolor="rgba(0,0,0,0)",
-          font=dict(color=cor_texto_grafico),
-          margin=dict(l=5, r=34, t=10, b=10),
-          height=320,
-          xaxis=dict(
-              showgrid=True,
-              gridcolor=tokens_tema["grade"],
-          ),
-          yaxis=dict(
-              type="category",
-              tickfont=dict(
-                  family=familia_fonte_grafico,
-                  size=10,
-                  color=cor_texto_grafico,
-              ),
-          ),
-      )
-      st.plotly_chart(
-          fig_cc_sc,
-          use_container_width=True,
-          config={"displayModeBar": False},
-          key="plotly_top10_cc_scs",
-      )
-
-    st.markdown("---")
-    # Top 10 centros de custo por nº de Solicitações (SCs únicas) de cada
-    # criticidade no ano - mesma base e mesma regra de CRITICIDADE do relatório
-    # "Criticidade das Solicitações" (a aba Solicitacoes/Criticidade_Solicitacoes).
-    df_top10_ano = df.dropna(subset=[col_sc]).copy()
-    df_top10_ano = df_top10_ano[df_top10_ano[COL_DT_EMISSAO].dt.year == hoje.year]
-    df_top10_ano["_sc_top10"] = (
-        df_top10_ano[col_sc].astype(str).str.split(".").str[0].str.zfill(6)
-    )
-    df_top10_ano["_crit_top10"] = (
-        df_top10_ano[col_criticidade].map(normalizar_criticidade)
-    )
-    top10_criticidades = [
-        ("EMERGENCIAL", "EMERGENCIAL", "#B4462C", "plotly_top10_emergencial"),
-        ("ROTINEIRA", "ROTINEIRA", "#2F6F5E", "plotly_top10_rotineira"),
-        ("COMPRA DIRETA", "COMPRA DIRETA", "#C98A2B", "plotly_top10_compra_direta"),
-    ]
-    for coluna_top10, (valor_crit, rotulo_crit, cor_crit, chave_crit) in zip(
-        st.columns(3), top10_criticidades
-    ):
-      with coluna_top10:
-        st.markdown(
-            f'<div class="section-header">TOP 10 SOLICITAÇÕES {rotulo_crit}'
-            f" ({hoje.year})</div>",
-            unsafe_allow_html=True,
-        )
-        top10_crit = (
-            df_top10_ano[df_top10_ano["_crit_top10"] == valor_crit]
-            .groupby("CC_clean")["_sc_top10"]
-            .nunique()
-            .sort_values(ascending=False)
-            .head(10)
-            .sort_values(ascending=True)
-        )
-        if top10_crit.empty:
-          st.info(f"Nenhuma solicitação {rotulo_crit.lower()} em {hoje.year}.")
-          continue
-        fig_top10_crit = go.Figure(
-            go.Bar(
-                x=top10_crit.values,
-                y=top10_crit.index.astype(str),
-                orientation="h",
-                text=top10_crit.values,
-                textposition="outside",
-                cliponaxis=False,
-                textfont=dict(
-                    size=11, color=cor_texto_grafico, family=familia_fonte_grafico
-                ),
-                marker=dict(
-                    color=cor_crit,
-                    opacity=[0.8] * (len(top10_crit) - 1) + [1],
-                ),
-            )
-        )
-        fig_top10_crit.update_layout(
-            xaxis_title="Qtd. Solicitações",
-            yaxis_title="",
-            plot_bgcolor="rgba(0,0,0,0)",
-            paper_bgcolor="rgba(0,0,0,0)",
-            height=320,
-            font=dict(color=cor_texto_grafico),
-            margin=dict(l=5, r=45, t=10, b=10),
-            xaxis=dict(
-                showgrid=True,
-                gridcolor=tokens_tema["grade"],
-                range=[0, int(top10_crit.max()) * 1.3],
-            ),
-            yaxis=dict(
-                type="category",
-                tickfont=dict(family=familia_fonte_grafico, color=cor_texto_grafico),
-            ),
-        )
-        st.plotly_chart(
-            fig_top10_crit,
-            use_container_width=True,
-            config={"displayModeBar": False},
-            key=chave_crit,
-        )
-
-    st.markdown("---")
     st.markdown(
         '<div class="section-header" style="background-color: #2b4c7e;">DESEMPENHO'
         " INDIVIDUAL POR COMPRADOR & PRODUTIVIDADE DIÁRIA</div>",
         unsafe_allow_html=True,
     )
 
-    row4_c1, row4_c2, row4_c3 = st.columns(3)
-    compradores = ["Ednilson", "Dayana", "Sílvio"]
-    colunas_st = [row4_c1, row4_c2, row4_c3]
+    compradores = COMPRADORES
+    colunas_st = st.columns(len(compradores))
 
     color_status_map = {
         "No Prazo": "#22c55e",
@@ -996,6 +792,257 @@ if df is not None:
 
         else:
           st.info(f"Sem dados para {comp}.")
+
+    # Pedidos fechados por mês e comprador: pedido distinto, mês da DATA
+    # PEDIDO, comprador pelo Nome Usuario do Totvs (ver logica_panorama).
+    st.markdown(
+        "<div style='text-align: center; font-weight: 600; font-size: .95rem; margin: 18px 0 2px;'>Pedidos fechados por mês</div>"
+        "<div style='text-align: center; font-size: .72rem; color: var(--muted); margin-bottom: 4px;'>pedidos emitidos no mês, por comprador (últimos 12 meses)</div>",
+        unsafe_allow_html=True,
+    )
+    meses_grafico = pd.period_range(end=hoje.to_period("M"), periods=12, freq="M").strftime("%Y-%m").tolist()
+    cores_compradores = {"Ednilson": "#3b82f6", "Dayana": "#8b5cf6", "Sílvio": "#14b8a6", "Priscila": "#f59e0b"}
+    fig_mensal = go.Figure()
+    for comp in compradores:
+      qtd_por_mes = (
+          pedidos_mensais[pedidos_mensais["comp"] == comp].set_index("ym")["qtd"]
+          .reindex(meses_grafico, fill_value=0)
+      )
+      fig_mensal.add_trace(
+          go.Bar(
+              x=[rotulo_mes(m) for m in meses_grafico],
+              y=qtd_por_mes.values,
+              name=comp,
+              marker_color=cores_compradores.get(comp),
+              text=[str(int(q)) if q else "" for q in qtd_por_mes.values],
+              textposition="outside",
+              textfont=dict(size=9, color=cor_texto_grafico, family=familia_fonte_grafico),
+              hovertemplate="%{x}<br>" + comp + ": %{y} pedido(s)<extra></extra>",
+          )
+      )
+    fig_mensal.update_layout(
+        barmode="group",
+        height=300,
+        plot_bgcolor="rgba(0,0,0,0)",
+        paper_bgcolor="rgba(0,0,0,0)",
+        font=dict(color=cor_texto_grafico, family=familia_fonte_grafico),
+        margin=dict(l=10, r=10, t=10, b=10),
+        legend=dict(orientation="h", y=1.12, x=0.5, xanchor="center", font=dict(size=11, color=cor_texto_grafico)),
+        xaxis=dict(type="category", tickfont=dict(size=10, color=cor_texto_grafico)),
+        yaxis=dict(showgrid=True, gridcolor=tokens_tema["grade"], tickfont=dict(size=9, color=cor_texto_grafico), title=""),
+    )
+    st.plotly_chart(
+        fig_mensal,
+        use_container_width=True,
+        config={"displayModeBar": False},
+        key="pedidos_fechados_mensal",
+    )
+
+    st.markdown("---")
+    row2_c1, row2_c2 = st.columns(2)
+
+    with row2_c1:
+      st.markdown(
+          '<div class="section-header">TOP 10 CC (VOLUME DE ITENS EM ABERTO)</div>',
+          unsafe_allow_html=True,
+      )
+      cc_volume = (
+          df_aberto.groupby("CC_clean")
+          .size()
+          .reset_index(name="Quantidade")
+          .sort_values(by="Quantidade", ascending=False)
+          .head(10)
+      )
+      cc_volume["CC_clean"] = cc_volume["CC_clean"].astype(str)
+
+      cores_barras = ["#2563eb"] + ["#f97316"] * (len(cc_volume) - 1)
+      fig_cc_it = go.Figure(
+          go.Bar(
+              x=cc_volume.sort_values(by="Quantidade", ascending=True)[
+                  "Quantidade"
+              ],
+              y=cc_volume.sort_values(by="Quantidade", ascending=True)[
+                  "CC_clean"
+              ],
+              orientation="h",
+              text=cc_volume.sort_values(by="Quantidade", ascending=True)[
+                  "Quantidade"
+              ],
+              textposition="outside",
+              cliponaxis=False,
+              textfont=dict(
+                  size=11,
+                  color=cor_texto_grafico,
+                  family=familia_fonte_grafico,
+              ),
+              marker_color=cores_barras[::-1],
+          )
+      )
+      fig_cc_it.update_layout(
+          xaxis_title="Qtd. Itens em aberto",
+          yaxis_title="",
+          plot_bgcolor="rgba(0,0,0,0)",
+          paper_bgcolor="rgba(0,0,0,0)",
+          font=dict(color=cor_texto_grafico),
+          margin=dict(l=5, r=34, t=10, b=10),
+          height=320,
+          xaxis=dict(
+              showgrid=True,
+              gridcolor=tokens_tema["grade"],
+          ),
+          yaxis=dict(
+              type="category",
+              tickfont=dict(
+                  family=familia_fonte_grafico,
+                  size=10,
+                  color=cor_texto_grafico,
+              ),
+          ),
+      )
+      st.plotly_chart(
+          fig_cc_it,
+          use_container_width=True,
+          config={"displayModeBar": False},
+          key="plotly_top10_cc_volume",
+      )
+
+    with row2_c2:
+      st.markdown(
+          '<div class="section-header">TOP 10 CC (QTD. REQUISIÇÕES EM ABERTO)</div>',
+          unsafe_allow_html=True,
+      )
+      cc_scs = (
+          unique_scs_aberto.groupby("CC_clean")[col_sc]
+          .nunique()
+          .reset_index(name="Qtd_SCs")
+          .sort_values(by="Qtd_SCs", ascending=False)
+          .head(10)
+      )
+      cc_scs["CC_clean"] = cc_scs["CC_clean"].astype(str)
+
+      cores_barras_sc = ["#3b82f6"] + ["#0d9488"] * (len(cc_scs) - 1)
+      fig_cc_sc = go.Figure(
+          go.Bar(
+              x=cc_scs.sort_values(by="Qtd_SCs", ascending=True)["Qtd_SCs"],
+              y=cc_scs.sort_values(by="Qtd_SCs", ascending=True)["CC_clean"],
+              orientation="h",
+              text=cc_scs.sort_values(by="Qtd_SCs", ascending=True)["Qtd_SCs"],
+              textposition="outside",
+              cliponaxis=False,
+              textfont=dict(
+                  size=11,
+                  color=cor_texto_grafico,
+                  family=familia_fonte_grafico,
+              ),
+              marker_color=cores_barras_sc[::-1],
+          )
+      )
+      fig_cc_sc.update_layout(
+          xaxis_title="Qtd. Requisições (SCs) em aberto",
+          yaxis_title="",
+          plot_bgcolor="rgba(0,0,0,0)",
+          paper_bgcolor="rgba(0,0,0,0)",
+          font=dict(color=cor_texto_grafico),
+          margin=dict(l=5, r=34, t=10, b=10),
+          height=320,
+          xaxis=dict(
+              showgrid=True,
+              gridcolor=tokens_tema["grade"],
+          ),
+          yaxis=dict(
+              type="category",
+              tickfont=dict(
+                  family=familia_fonte_grafico,
+                  size=10,
+                  color=cor_texto_grafico,
+              ),
+          ),
+      )
+      st.plotly_chart(
+          fig_cc_sc,
+          use_container_width=True,
+          config={"displayModeBar": False},
+          key="plotly_top10_cc_scs",
+      )
+
+    st.markdown("---")
+    # Top 10 centros de custo por nº de Solicitações (SCs únicas) de cada
+    # criticidade no ano - mesma base e mesma regra de CRITICIDADE do relatório
+    # "Criticidade das Solicitações" (a aba Solicitacoes/Criticidade_Solicitacoes).
+    df_top10_ano = df.dropna(subset=[col_sc]).copy()
+    df_top10_ano = df_top10_ano[df_top10_ano[COL_DT_EMISSAO].dt.year == hoje.year]
+    df_top10_ano["_sc_top10"] = (
+        df_top10_ano[col_sc].astype(str).str.split(".").str[0].str.zfill(6)
+    )
+    df_top10_ano["_crit_top10"] = (
+        df_top10_ano[col_criticidade].map(normalizar_criticidade)
+    )
+    top10_criticidades = [
+        ("EMERGENCIAL", "EMERGENCIAL", "#B4462C", "plotly_top10_emergencial"),
+        ("ROTINEIRA", "ROTINEIRA", "#2F6F5E", "plotly_top10_rotineira"),
+        ("COMPRA DIRETA", "COMPRA DIRETA", "#C98A2B", "plotly_top10_compra_direta"),
+    ]
+    for coluna_top10, (valor_crit, rotulo_crit, cor_crit, chave_crit) in zip(
+        st.columns(3), top10_criticidades
+    ):
+      with coluna_top10:
+        st.markdown(
+            f'<div class="section-header">TOP 10 SOLICITAÇÕES {rotulo_crit}'
+            f" ({hoje.year})</div>",
+            unsafe_allow_html=True,
+        )
+        top10_crit = (
+            df_top10_ano[df_top10_ano["_crit_top10"] == valor_crit]
+            .groupby("CC_clean")["_sc_top10"]
+            .nunique()
+            .sort_values(ascending=False)
+            .head(10)
+            .sort_values(ascending=True)
+        )
+        if top10_crit.empty:
+          st.info(f"Nenhuma solicitação {rotulo_crit.lower()} em {hoje.year}.")
+          continue
+        fig_top10_crit = go.Figure(
+            go.Bar(
+                x=top10_crit.values,
+                y=top10_crit.index.astype(str),
+                orientation="h",
+                text=top10_crit.values,
+                textposition="outside",
+                cliponaxis=False,
+                textfont=dict(
+                    size=11, color=cor_texto_grafico, family=familia_fonte_grafico
+                ),
+                marker=dict(
+                    color=cor_crit,
+                    opacity=[0.8] * (len(top10_crit) - 1) + [1],
+                ),
+            )
+        )
+        fig_top10_crit.update_layout(
+            xaxis_title="Qtd. Solicitações",
+            yaxis_title="",
+            plot_bgcolor="rgba(0,0,0,0)",
+            paper_bgcolor="rgba(0,0,0,0)",
+            height=320,
+            font=dict(color=cor_texto_grafico),
+            margin=dict(l=5, r=45, t=10, b=10),
+            xaxis=dict(
+                showgrid=True,
+                gridcolor=tokens_tema["grade"],
+                range=[0, int(top10_crit.max()) * 1.3],
+            ),
+            yaxis=dict(
+                type="category",
+                tickfont=dict(family=familia_fonte_grafico, color=cor_texto_grafico),
+            ),
+        )
+        st.plotly_chart(
+            fig_top10_crit,
+            use_container_width=True,
+            config={"displayModeBar": False},
+            key=chave_crit,
+        )
 
     st.markdown("---")
     st.markdown(

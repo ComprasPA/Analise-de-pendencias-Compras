@@ -1,7 +1,14 @@
 import pandas as pd
 import pytest
 
-from logica_panorama import classificar_aging, normalizar_criticidade, periodo_fechamento, processar_panorama
+from logica_panorama import (
+    classificar_aging,
+    comprador_por_usuario,
+    normalizar_criticidade,
+    pedidos_fechados_por_mes,
+    periodo_fechamento,
+    processar_panorama,
+)
 
 
 # --- classificar_aging --------------------------------------------------------
@@ -502,3 +509,83 @@ def test_centros_de_custo_novos_de_2027():
   assert MAPA_COMPRADORES["1246"] == "Dayana"
   assert MAPA_COMPRADORES["1247"] == "Sílvio"
   assert MAPA_COMPRADORES["1248"] == "Sílvio"
+
+
+# --- Comprador pelo "Nome Usuario" do Totvs (coluna NOME USUARIO de Pedidos) -------
+
+def _compradores(usuarios, ccs):
+  return list(comprador_por_usuario(pd.Series(usuarios), pd.Series(ccs)))
+
+
+def test_usuario_ednilson_e_dayana_valem_independente_do_cc():
+  # 1225 é CC do Sílvio; 1238 é do Ednilson - o login prevalece nos dois.
+  assert _compradores(["EDNILSONBRITO", "DAIANA.LIMA"], ["1225", "1238"]) == ["Ednilson", "Dayana"]
+
+
+def test_login_e_normalizado_ignora_pontuacao_e_caixa():
+  assert _compradores(["daiana.lima", " Ednilson Brito "], ["1225", "1225"]) == ["Dayana", "Ednilson"]
+
+
+def test_fabioferreira_e_ignorado_e_vale_a_regra_do_cc():
+  assert _compradores(["FABIOFERREIRA", "FABIOFERREIRA"], ["1238", "1225"]) == ["Ednilson", "Sílvio"]
+
+
+def test_silvio_nos_ccs_de_outro_comprador_vale_o_comprador_do_cc():
+  # 1238 = Ednilson, 1225 = Sílvio (dele mesmo), 9999 sem dono = Dayana.
+  assert _compradores(["SILVIO.SILVEIRA"] * 3, ["1238", "1225", "9999"]) == ["Ednilson", "Sílvio", "Dayana"]
+
+
+def test_usuario_desconhecido_ou_vazio_cai_no_cc():
+  assert _compradores(["JUANMARTINS", "", None], ["1238", "1225", "9999"]) == ["Ednilson", "Sílvio", "Dayana"]
+
+
+def test_priscila_por_prefixo_do_login():
+  assert _compradores(["PRISCILA.SOUZA", "PRISCILAM"], ["1238", "1225"]) == ["Priscila", "Priscila"]
+
+
+def test_item_com_pedido_usa_o_usuario_da_aba_pedidos():
+  pedidos = pd.DataFrame({
+      "SOLICITAÇÃO": ["100003"], "PRODUTO": ["P3"], "NOME USUARIO": ["DAIANA.LIMA"],
+  })
+  df = processar_panorama(_df_solicitacoes(), _df_criticidade(), pedidos, HOJE)["df"]
+  comp = dict(zip(df["SOLICITAÇÃO"], df["Comprador_Resp"]))
+  assert comp["100003"] == "Dayana"   # CC 1238 era do Ednilson, o usuário manda
+  assert comp["100001"] == "Sílvio"   # sem pedido: segue o CC
+
+
+def test_sem_coluna_nome_usuario_nada_muda():
+  df = processar_panorama(_df_solicitacoes(), _df_criticidade(), _df_pedidos(), HOJE)["df"]
+  assert dict(zip(df["SOLICITAÇÃO"], df["Comprador_Resp"]))["100003"] == "Ednilson"
+
+
+# --- pedidos_fechados_por_mes ---------------------------------------------------------
+
+def _pedidos_tab():
+  return pd.DataFrame({
+      "PEDIDO": ["1001", "1001", "1002", "1003", "1004", "1005", "1006"],
+      "DATA PEDIDO": ["05/10/2026", "05/10/2026", "20/10/2026", "02/11/2026", "03/11/2026", "04/11/2026", ""],
+      "CENTRO DE CUSTO": ["1238", "1238", "1225", "1225", "1238", "1238", "1238"],
+      "NOME USUARIO": ["EDNILSONBRITO", "EDNILSONBRITO", "SILVIO.SILVEIRA", "DAIANA.LIMA", "FABIOFERREIRA", "EDNILSONBRITO", "EDNILSONBRITO"],
+      "STATUS": ["ATENDIDO", "ATENDIDO", "ATENDIDO", "ENVIADO AO FORNECEDOR", "REJEITADO", "EXCLUÍDO DO TOTVS", "ATENDIDO"],
+  })
+
+
+def test_pedidos_por_mes_contam_pedido_uma_vez_e_ignoram_rejeitado_excluido_e_sem_data():
+  r = pedidos_fechados_por_mes(_pedidos_tab())
+  contagem = {(a, b): int(q) for a, b, q in zip(r["ym"], r["comp"], r["qtd"])}
+  assert contagem == {
+      ("2026-10", "Ednilson"): 1,   # pedido 1001 (2 linhas) conta 1 vez
+      ("2026-10", "Sílvio"): 1,     # Silvio no CC 1225, dele mesmo
+      ("2026-11", "Dayana"): 1,     # 1003: usuário DAIANA.LIMA no CC do Sílvio
+  }
+
+
+def test_pedidos_por_mes_sem_coluna_usuario_usa_cc():
+  tab = _pedidos_tab().drop(columns=["NOME USUARIO"])
+  r = pedidos_fechados_por_mes(tab)
+  assert dict(zip(zip(r["ym"], r["comp"]), r["qtd"]))[("2026-11", "Sílvio")] == 1
+
+
+def test_pedidos_por_mes_vazio_ou_sem_colunas_devolve_vazio():
+  assert pedidos_fechados_por_mes(pd.DataFrame(columns=["SOLICITAÇÃO", "PRODUTO"])).empty
+  assert list(pedidos_fechados_por_mes(pd.DataFrame()).columns) == ["ym", "comp", "qtd"]

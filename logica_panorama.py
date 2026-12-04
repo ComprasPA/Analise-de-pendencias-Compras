@@ -71,7 +71,86 @@ STATUS_FORA_DO_BACKLOG = {
 LIMITE_SLA_DIAS = {"EMERGENCIAL": 3, "ROTINEIRA": 15}
 LIMITE_SLA_PADRAO = 15
 
-COMPRADORES_SNAPSHOT = ["Ednilson", "Dayana", "Sílvio"]
+COMPRADORES = ["Ednilson", "Dayana", "Sílvio", "Priscila"]
+COMPRADORES_SNAPSHOT = COMPRADORES
+COMPRADOR_PADRAO = "Dayana"
+
+# Coluna da aba Pedidos com o "Nome Usuario" do MATA121 (gravada pelo import).
+COL_USUARIO_PEDIDO = "NOME USUARIO"
+
+# Login do Totvs (so letras/numeros, maiusculo) -> comprador. Só quem está
+# aqui define o comprador pelo usuário; qualquer outro login cai na regra do
+# centro de custo (MAPA_COMPRADORES):
+#   - FABIOFERREIRA: ignorado de propósito (regra do usuário, 2026-12-04);
+#   - SILVIO.SILVEIRA: fica de fora porque vale a regra do CC - nos CCs dele
+#     é dele, nos CCs de outro comprador o pedido é do comprador daquele CC.
+# Priscila ainda não tem login conhecido: qualquer login que comece com
+# PRISCILA vale por ela (ver PREFIXOS_USUARIO_COMPRADOR) até confirmar o real.
+USUARIO_COMPRADOR = {
+    "EDNILSONBRITO": "Ednilson",
+    "DAIANALIMA": "Dayana",
+}
+PREFIXOS_USUARIO_COMPRADOR = {"PRISCILA": "Priscila"}
+
+# Pedidos que não contam como "pedido fechado" no gráfico mensal: o Totvs
+# deixou de ter o pedido, ou ele foi rejeitado.
+STATUS_PEDIDO_NAO_FECHADO = {"EXCLUÍDO DO TOTVS", "EXCLUIDO DO TOTVS", "REJEITADO"}
+
+
+def _usuario_normalizado(valor):
+  return "".join(c for c in str(valor).upper() if c.isalnum()) if pd.notna(valor) else ""
+
+
+def comprador_por_cc(ccs):
+  """Série de CC (texto, sem '.0') -> comprador pela regra do centro de custo."""
+  return ccs.map(MAPA_COMPRADORES).fillna(COMPRADOR_PADRAO)
+
+
+def comprador_por_usuario(usuarios, ccs):
+  """Comprador de cada pedido a partir do 'Nome Usuario' do Totvs; sem login
+  reconhecido (ou vazio, ou FABIOFERREIRA, ou SILVIO.SILVEIRA) vale o centro
+  de custo. Duas séries com o mesmo índice."""
+  por_cc = comprador_por_cc(ccs)
+  normalizado = usuarios.map(_usuario_normalizado)
+  direto = normalizado.map(USUARIO_COMPRADOR)
+  for prefixo, comprador in PREFIXOS_USUARIO_COMPRADOR.items():
+    direto = direto.where(~normalizado.str.startswith(prefixo), comprador)
+  return direto.fillna(por_cc)
+
+
+def _chave_numerica(serie):
+  return serie.astype(str).str.split(".").str[0].str.strip()
+
+
+def pedidos_fechados_por_mes(df_pedidos):
+  """Pedidos distintos emitidos por mês (DATA PEDIDO) e comprador:
+  DataFrame ym ('AAAA-MM'), comp, qtd. Cada pedido conta uma vez, no
+  comprador da sua primeira linha. Sem a coluna NOME USUARIO na aba (ainda
+  não importada) a atribuição cai toda na regra do centro de custo."""
+  colunas = ["ym", "comp", "qtd"]
+  precisa = {"PEDIDO", "DATA PEDIDO", "CENTRO DE CUSTO"}
+  if df_pedidos is None or df_pedidos.empty or not precisa.issubset(df_pedidos.columns):
+    return pd.DataFrame(columns=colunas)
+  p = df_pedidos.copy()
+  p["_ped"] = _chave_numerica(p["PEDIDO"])
+  p = p[p["_ped"].str.match(r"^\d+$")]
+  if "STATUS" in p.columns:
+    status = p["STATUS"].fillna("").astype(str).str.strip().str.upper()
+    p = p[~status.isin(STATUS_PEDIDO_NAO_FECHADO)]
+  p["_dt"] = pd.to_datetime(p["DATA PEDIDO"], errors="coerce", dayfirst=True)
+  p = p.dropna(subset=["_dt"])
+  if p.empty:
+    return pd.DataFrame(columns=colunas)
+  p["_cc"] = _chave_numerica(p["CENTRO DE CUSTO"])
+  usuarios = p[COL_USUARIO_PEDIDO] if COL_USUARIO_PEDIDO in p.columns else pd.Series("", index=p.index)
+  p["_comp"] = comprador_por_usuario(usuarios, p["_cc"])
+  unicos = p.drop_duplicates("_ped")
+  unicos = unicos.assign(ym=unicos["_dt"].dt.strftime("%Y-%m"))
+  return (
+      unicos.groupby(["ym", "_comp"]).size().rename("qtd").reset_index()
+      .rename(columns={"_comp": "comp"})[colunas]
+      .sort_values(["ym", "comp"]).reset_index(drop=True)
+  )
 
 # A criticidade de compra direta vem escrita de jeitos diferentes conforme a
 # origem ("Compras direta", "COMPRAS DIRETA", "Compra Direta"...). O sistema
@@ -140,7 +219,7 @@ def processar_panorama(df, df_criticidade, df_pedidos, hoje):
   )
   # Qualquer Centro de Custo que não esteja explicitamente mapeado pra
   # Sílvio ou Ednilson acima é da Dayana.
-  df["Comprador_Resp"] = df["CC_clean"].map(MAPA_COMPRADORES).fillna("Dayana")
+  df["Comprador_Resp"] = comprador_por_cc(df["CC_clean"])
 
   # Criticidade vem de uma aba separada ("Criticidade_Solicitacoes"),
   # alimentada manualmente enquanto o TOTVS não carrega esse campo (troca
@@ -222,6 +301,28 @@ def processar_panorama(df, df_criticidade, df_pedidos, hoje):
   pedido_na_aba_pedidos = chave_solic_produto.isin(chaves_pedidos)
 
   df["Tem_Pedido"] = pedido_na_propria_linha | pedido_na_aba_pedidos
+
+  # Item que já virou Pedido tem comprador pelo "Nome Usuario" do Totvs
+  # (coluna NOME USUARIO da aba Pedidos); o que ainda não tem Pedido segue
+  # a regra do centro de custo, não há usuário a olhar.
+  if (
+      not df_pedidos.empty
+      and COL_USUARIO_PEDIDO in df_pedidos.columns
+      and "SOLICITAÇÃO" in df_pedidos.columns
+      and "PRODUTO" in df_pedidos.columns
+  ):
+    ped = df_pedidos.copy()
+    ped["_chave"] = _chave_numerica(ped["SOLICITAÇÃO"]) + "|" + _chave_numerica(ped["PRODUTO"])
+    ped["_usuario"] = ped[COL_USUARIO_PEDIDO].fillna("").astype(str).str.strip()
+    usuario_por_chave = (
+        ped[ped["_usuario"] != ""].drop_duplicates("_chave").set_index("_chave")["_usuario"]
+    )
+    usuario_do_item = chave_solic_produto.map(usuario_por_chave)
+    com_usuario = usuario_do_item.notna()
+    if com_usuario.any():
+      df.loc[com_usuario, "Comprador_Resp"] = comprador_por_usuario(
+          usuario_do_item[com_usuario], df.loc[com_usuario, "CC_clean"]
+      )
 
   # Fora do backlog "em aberto": tem Pedido gerado, OU está num dos
   # status manuais/de revisão que tiram a Solicitação da fila (ver
@@ -318,4 +419,5 @@ def processar_panorama(df, df_criticidade, df_pedidos, hoje):
       "sla_geral_rot": sla_geral_rot,
       "sla_geral_emg": sla_geral_emg,
       "snapshot_atual": snapshot_atual,
+      "pedidos_mensais": pedidos_fechados_por_mes(df_pedidos),
   }
