@@ -120,10 +120,11 @@ def _chave_numerica(serie):
 
 def pedidos_fechados_por_mes(df_pedidos):
   """Pedidos distintos emitidos por mês (DATA PEDIDO) e comprador:
-  DataFrame ym ('AAAA-MM'), comp, qtd. Cada pedido conta uma vez, no
-  comprador da sua primeira linha. Sem a coluna NOME USUARIO na aba (ainda
+  DataFrame ym ('AAAA-MM'), comp, qtd (pedidos) e itens (linhas distintas
+  PEDIDO+PRODUTO desses pedidos). Cada pedido conta uma vez, no comprador
+  da sua primeira linha, e leva todos os seus itens junto. Sem a coluna NOME USUARIO na aba (ainda
   não importada) a atribuição cai toda na regra do centro de custo."""
-  colunas = ["ym", "comp", "qtd"]
+  colunas = ["ym", "comp", "qtd", "itens"]
   precisa = {"PEDIDO", "DATA PEDIDO", "CENTRO DE CUSTO"}
   if df_pedidos is None or df_pedidos.empty or not precisa.issubset(df_pedidos.columns):
     return pd.DataFrame(columns=colunas)
@@ -140,13 +141,19 @@ def pedidos_fechados_por_mes(df_pedidos):
   p["_cc"] = _chave_numerica(p["CENTRO DE CUSTO"])
   usuarios = p[COL_USUARIO_PEDIDO] if COL_USUARIO_PEDIDO in p.columns else pd.Series("", index=p.index)
   p["_comp"] = comprador_por_usuario(usuarios, p["_cc"])
+  if "PRODUTO" in p.columns:
+    p["_item"] = _chave_numerica(p["PRODUTO"])
+    itens_por_pedido = p.drop_duplicates(["_ped", "_item"]).groupby("_ped").size()
+  else:
+    itens_por_pedido = p.groupby("_ped").size()
   unicos = p.drop_duplicates("_ped")
-  unicos = unicos.assign(ym=unicos["_dt"].dt.strftime("%Y-%m"))
+  unicos = unicos.assign(ym=unicos["_dt"].dt.strftime("%Y-%m"), itens=unicos["_ped"].map(itens_por_pedido))
   return (
-      unicos.groupby(["ym", "_comp"]).size().rename("qtd").reset_index()
+      unicos.groupby(["ym", "_comp"]).agg(qtd=("_ped", "size"), itens=("itens", "sum")).reset_index()
       .rename(columns={"_comp": "comp"})[colunas]
       .sort_values(["ym", "comp"]).reset_index(drop=True)
   )
+
 
 # A criticidade de compra direta vem escrita de jeitos diferentes conforme a
 # origem ("Compras direta", "COMPRAS DIRETA", "Compra Direta"...). O sistema

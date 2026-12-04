@@ -580,6 +580,20 @@ def test_pedidos_por_mes_contam_pedido_uma_vez_e_ignoram_rejeitado_excluido_e_se
   }
 
 
+def test_itens_por_mes_contam_produtos_distintos_do_pedido_no_comprador_dele():
+  tab = _pedidos_tab()
+  tab["PRODUTO"] = ["A", "B", "A", "A", "A", "A", "A"]  # pedido 1001: 2 itens
+  r = pedidos_fechados_por_mes(tab)
+  itens = {(a, b): int(i) for a, b, i in zip(r["ym"], r["comp"], r["itens"])}
+  assert itens[("2026-10", "Ednilson")] == 2
+  assert itens[("2026-10", "Sílvio")] == 1
+
+
+def test_itens_sem_coluna_produto_contam_linhas():
+  r = pedidos_fechados_por_mes(_pedidos_tab())
+  assert int(r[(r["ym"] == "2026-10") & (r["comp"] == "Ednilson")]["itens"].iloc[0]) == 2
+
+
 def test_pedidos_por_mes_sem_coluna_usuario_usa_cc():
   tab = _pedidos_tab().drop(columns=["NOME USUARIO"])
   r = pedidos_fechados_por_mes(tab)
@@ -588,4 +602,4 @@ def test_pedidos_por_mes_sem_coluna_usuario_usa_cc():
 
 def test_pedidos_por_mes_vazio_ou_sem_colunas_devolve_vazio():
   assert pedidos_fechados_por_mes(pd.DataFrame(columns=["SOLICITAÇÃO", "PRODUTO"])).empty
-  assert list(pedidos_fechados_por_mes(pd.DataFrame()).columns) == ["ym", "comp", "qtd"]
+  assert list(pedidos_fechados_por_mes(pd.DataFrame()).columns) == ["ym", "comp", "qtd", "itens"]

@@ -793,11 +793,20 @@ if df is not None:
         else:
           st.info(f"Sem dados para {comp}.")
 
-    # Pedidos fechados por mês e comprador: pedido distinto, mês da DATA
-    # PEDIDO, comprador pelo Nome Usuario do Totvs (ver logica_panorama).
+    # Fechados por mês e comprador, em pedidos (pedido distinto) ou em itens
+    # (linhas PEDIDO+PRODUTO) - mês da DATA PEDIDO, comprador pelo Nome
+    # Usuario do Totvs (ver logica_panorama).
+    _, col_visao, _ = st.columns([1, 1, 1])
+    with col_visao:
+      visao_mensal = st.radio(
+          "Visão", ["Pedidos", "Itens"], index=0, horizontal=True,
+          key="visao_fechados_mensal", label_visibility="collapsed",
+      )
+    coluna_visao = "itens" if visao_mensal == "Itens" else "qtd"
+    unidade_visao = "item(ns)" if visao_mensal == "Itens" else "pedido(s)"
     st.markdown(
-        "<div style='text-align: center; font-weight: 600; font-size: .95rem; margin: 18px 0 2px;'>Pedidos fechados por mês</div>"
-        "<div style='text-align: center; font-size: .72rem; color: var(--muted); margin-bottom: 4px;'>pedidos emitidos no mês, por comprador (últimos 12 meses)</div>",
+        f"<div style='text-align: center; font-weight: 600; font-size: .95rem; margin: 6px 0 2px;'>{visao_mensal} fechados por mês</div>"
+        f"<div style='text-align: center; font-size: .72rem; color: var(--muted); margin-bottom: 4px;'>{visao_mensal.lower()} emitidos no mês, por comprador (últimos 12 meses)</div>",
         unsafe_allow_html=True,
     )
     meses_grafico = pd.period_range(end=hoje.to_period("M"), periods=12, freq="M").strftime("%Y-%m").tolist()
@@ -805,7 +814,7 @@ if df is not None:
     fig_mensal = go.Figure()
     for comp in compradores:
       qtd_por_mes = (
-          pedidos_mensais[pedidos_mensais["comp"] == comp].set_index("ym")["qtd"]
+          pedidos_mensais[pedidos_mensais["comp"] == comp].set_index("ym")[coluna_visao]
           .reindex(meses_grafico, fill_value=0)
       )
       fig_mensal.add_trace(
@@ -817,7 +826,7 @@ if df is not None:
               text=[str(int(q)) if q else "" for q in qtd_por_mes.values],
               textposition="outside",
               textfont=dict(size=9, color=cor_texto_grafico, family=familia_fonte_grafico),
-              hovertemplate="%{x}<br>" + comp + ": %{y} pedido(s)<extra></extra>",
+              hovertemplate="%{x}<br>" + comp + ": %{y} " + unidade_visao + "<extra></extra>",
           )
       )
     fig_mensal.update_layout(
@@ -835,8 +844,33 @@ if df is not None:
         fig_mensal,
         use_container_width=True,
         config={"displayModeBar": False},
-        key="pedidos_fechados_mensal",
+        key=f"fechados_mensal_{coluna_visao}",
     )
+
+    st.markdown("---")
+    st.markdown(
+        '<div class="section-header">SLA MÉDIO GERAL CONSOLIDADO</div>',
+        unsafe_allow_html=True,
+    )
+
+    col_box1, col_box2 = st.columns(2)
+
+    for coluna_sla, titulo_sla, limite_sla, valor_sla, cor_ok_sla in (
+        (col_box1, "SLA Rotineira médio", 15, sla_geral_rot, "#3b82f6"),
+        (col_box2, "SLA Emergencial médio", 3, sla_geral_emg, "#8b5cf6"),
+    ):
+      with coluna_sla:
+        cor_val_sla = "#ef4444" if valor_sla > limite_sla else cor_ok_sla
+        st.markdown(
+            f"""
+            <div class="card" style="text-align: center; border-top: 3px solid {cor_val_sla};">
+                <div class="kpi-label">{titulo_sla}</div>
+                <div class="kpi-sub" style="margin-bottom: .35rem;">limite: {limite_sla} dias</div>
+                <div class="kpi-value" style="color: {cor_val_sla} !important;">{valor_sla} <span style="font-size: 1rem; font-weight: 500;">dias</span></div>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
 
     st.markdown("---")
     row2_c1, row2_c2 = st.columns(2)
@@ -1042,31 +1076,6 @@ if df is not None:
             use_container_width=True,
             config={"displayModeBar": False},
             key=chave_crit,
-        )
-
-    st.markdown("---")
-    st.markdown(
-        '<div class="section-header">SLA MÉDIO GERAL CONSOLIDADO</div>',
-        unsafe_allow_html=True,
-    )
-
-    col_box1, col_box2 = st.columns(2)
-
-    for coluna_sla, titulo_sla, limite_sla, valor_sla, cor_ok_sla in (
-        (col_box1, "SLA Rotineira médio", 15, sla_geral_rot, "#3b82f6"),
-        (col_box2, "SLA Emergencial médio", 3, sla_geral_emg, "#8b5cf6"),
-    ):
-      with coluna_sla:
-        cor_val_sla = "#ef4444" if valor_sla > limite_sla else cor_ok_sla
-        st.markdown(
-            f"""
-            <div class="card" style="text-align: center; border-top: 3px solid {cor_val_sla};">
-                <div class="kpi-label">{titulo_sla}</div>
-                <div class="kpi-sub" style="margin-bottom: .35rem;">limite: {limite_sla} dias</div>
-                <div class="kpi-value" style="color: {cor_val_sla} !important;">{valor_sla} <span style="font-size: 1rem; font-weight: 500;">dias</span></div>
-            </div>
-            """,
-            unsafe_allow_html=True,
         )
 
     st.markdown("---")
