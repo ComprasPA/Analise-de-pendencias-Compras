@@ -793,58 +793,75 @@ if df is not None:
         else:
           st.info(f"Sem dados para {comp}.")
 
-    # Fechados por mês e comprador, em pedidos (pedido distinto) ou em itens
-    # (linhas PEDIDO+PRODUTO) - mês da DATA PEDIDO, comprador pelo Nome
-    # Usuario do Totvs (ver logica_panorama).
-    _, col_visao, _ = st.columns([1, 1, 1])
-    with col_visao:
-      visao_mensal = st.radio(
-          "Visão", ["Pedidos", "Itens"], index=0, horizontal=True,
-          key="visao_fechados_mensal", label_visibility="collapsed",
-      )
-    coluna_visao = "itens" if visao_mensal == "Itens" else "qtd"
-    unidade_visao = "item(ns)" if visao_mensal == "Itens" else "pedido(s)"
+    # Fechados por mês e comprador: coluna larga e clara ATRÁS = itens
+    # (linhas PEDIDO+PRODUTO), coluna estreita e cheia NA FRENTE = pedidos
+    # (pedido distinto). Mês da DATA PEDIDO, comprador pelo Nome Usuario do
+    # Totvs (ver logica_panorama).
     st.markdown(
-        f"<div style='text-align: center; font-weight: 600; font-size: .95rem; margin: 6px 0 2px;'>{visao_mensal} fechados por mês</div>"
-        f"<div style='text-align: center; font-size: .72rem; color: var(--muted); margin-bottom: 4px;'>{visao_mensal.lower()} emitidos no mês, por comprador (últimos 12 meses)</div>",
+        "<div style='text-align: center; font-weight: 600; font-size: .95rem; margin: 18px 0 2px;'>Pedidos e itens fechados por mês</div>"
+        "<div style='text-align: center; font-size: .72rem; color: var(--muted); margin-bottom: 4px;'>coluna estreita (na frente) = pedidos · coluna larga (atrás) = itens · por comprador, últimos 12 meses</div>",
         unsafe_allow_html=True,
     )
     meses_grafico = pd.period_range(end=hoje.to_period("M"), periods=12, freq="M").strftime("%Y-%m").tolist()
     cores_compradores = {"Ednilson": "#3b82f6", "Dayana": "#8b5cf6", "Sílvio": "#14b8a6", "Priscila": "#f59e0b"}
+    largura_grupo = 0.84
+    largura_comprador = largura_grupo / len(compradores)
     fig_mensal = go.Figure()
-    for comp in compradores:
-      qtd_por_mes = (
-          pedidos_mensais[pedidos_mensais["comp"] == comp].set_index("ym")[coluna_visao]
-          .reindex(meses_grafico, fill_value=0)
+    for i_comp, comp in enumerate(compradores):
+      dados_comp = pedidos_mensais[pedidos_mensais["comp"] == comp].set_index("ym")
+      pedidos_mes = dados_comp["qtd"].reindex(meses_grafico, fill_value=0)
+      itens_mes = dados_comp["itens"].reindex(meses_grafico, fill_value=0)
+      centro_x = [
+          i_mes - largura_grupo / 2 + largura_comprador * (i_comp + 0.5)
+          for i_mes in range(len(meses_grafico))
+      ]
+      cor = cores_compradores.get(comp)
+      fig_mensal.add_trace(
+          go.Bar(
+              x=centro_x, y=itens_mes.values, width=largura_comprador * 0.92,
+              name=f"{comp} · itens", legendgroup=comp, showlegend=False,
+              marker=dict(color=cor, opacity=0.35, cornerradius=6),
+              text=[str(int(q)) if q else "" for q in itens_mes.values],
+              textposition="outside", cliponaxis=False,
+              textfont=dict(size=9, color=cor_texto_grafico, family=familia_fonte_grafico),
+              customdata=[rotulo_mes(m) for m in meses_grafico],
+              hovertemplate="%{customdata}<br>" + comp + ": %{y} item(ns)<extra></extra>",
+          )
       )
       fig_mensal.add_trace(
           go.Bar(
-              x=[rotulo_mes(m) for m in meses_grafico],
-              y=qtd_por_mes.values,
-              name=comp,
-              marker_color=cores_compradores.get(comp),
-              text=[str(int(q)) if q else "" for q in qtd_por_mes.values],
-              textposition="outside",
-              textfont=dict(size=9, color=cor_texto_grafico, family=familia_fonte_grafico),
-              hovertemplate="%{x}<br>" + comp + ": %{y} " + unidade_visao + "<extra></extra>",
+              x=centro_x, y=pedidos_mes.values, width=largura_comprador * 0.6,
+              name=comp, legendgroup=comp,
+              marker=dict(color=cor, cornerradius=6),
+              text=[str(int(q)) if q else "" for q in pedidos_mes.values],
+              textposition="outside", cliponaxis=False,
+              textfont=dict(size=9, color=cor, family=familia_fonte_grafico),
+              customdata=[rotulo_mes(m) for m in meses_grafico],
+              hovertemplate="%{customdata}<br>" + comp + ": %{y} pedido(s)<extra></extra>",
           )
       )
     fig_mensal.update_layout(
-        barmode="group",
-        height=300,
+        barmode="overlay",
+        height=340,
         plot_bgcolor="rgba(0,0,0,0)",
         paper_bgcolor="rgba(0,0,0,0)",
         font=dict(color=cor_texto_grafico, family=familia_fonte_grafico),
         margin=dict(l=10, r=10, t=10, b=10),
         legend=dict(orientation="h", y=1.12, x=0.5, xanchor="center", font=dict(size=11, color=cor_texto_grafico)),
-        xaxis=dict(type="category", tickfont=dict(size=10, color=cor_texto_grafico)),
+        xaxis=dict(
+            tickmode="array",
+            tickvals=list(range(len(meses_grafico))),
+            ticktext=[rotulo_mes(m) for m in meses_grafico],
+            tickfont=dict(size=10, color=cor_texto_grafico),
+            range=[-0.6, len(meses_grafico) - 0.4],
+        ),
         yaxis=dict(showgrid=True, gridcolor=tokens_tema["grade"], tickfont=dict(size=9, color=cor_texto_grafico), title=""),
     )
     st.plotly_chart(
         fig_mensal,
         use_container_width=True,
         config={"displayModeBar": False},
-        key=f"fechados_mensal_{coluna_visao}",
+        key="fechados_mensal",
     )
 
     st.markdown("---")
