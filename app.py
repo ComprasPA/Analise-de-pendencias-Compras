@@ -1072,8 +1072,8 @@ if df is not None:
               )
           fig_crit_stat.update_layout(
               barmode="group",
-              bargap=0.12,
-              bargroupgap=0.05,
+              bargap=0.04,
+              bargroupgap=0.02,
               xaxis_title="",
               yaxis_title="Qtd. ITENS",
               plot_bgcolor="rgba(0,0,0,0)",
