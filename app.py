@@ -890,6 +890,113 @@ if df is not None:
         )
 
     st.markdown("---")
+    _, crit_status_c1, crit_status_c2, _ = st.columns([0.4, 2.0, 0.8, 0.4])
+
+    with crit_status_c1:
+      st.markdown(
+          '<div class="section-header">CRITICIDADE VS STATUS (QTD.'
+          ' ITENS)</div>',
+          unsafe_allow_html=True,
+      )
+      if col_criticidade:
+        df_crit_stat = df_aberto[
+            df_aberto[col_criticidade]
+            .astype(str)
+            .str.upper()
+            .isin(["ROTINEIRA", "EMERGENCIAL"])
+        ]
+        if not df_crit_stat.empty:
+          crit_stats = (
+              df_crit_stat.groupby([col_criticidade, "Status_Detalhado"])
+              .size()
+              .reset_index(name="Quantidade")
+          )
+          color_map = {
+              "NO PRAZO": "#22c55e",
+              "ATENÇÃO": "#f59e0b",
+              "FORA DO PRAZO": "#ef4444",
+          }
+          fig_crit_stat = go.Figure()
+          for status_val in ["NO PRAZO", "ATENÇÃO", "FORA DO PRAZO"]:
+            df_sub = crit_stats[
+                crit_stats["Status_Detalhado"].str.upper() == status_val
+            ]
+            if not df_sub.empty:
+              fig_crit_stat.add_trace(
+                  go.Bar(
+                      x=df_sub[col_criticidade],
+                      y=df_sub["Quantidade"],
+                      name=status_val.title(),
+                      marker_color=color_map.get(status_val, "#718096"),
+                      text=df_sub["Quantidade"],
+                      textposition="auto",
+                      textfont=dict(
+                          size=11,
+                          color=cor_texto_grafico,
+                          family=familia_fonte_grafico,
+                      ),
+                  )
+              )
+          fig_crit_stat.update_layout(
+              barmode="group",
+              bargap=0.04,
+              bargroupgap=0.02,
+              xaxis_title="",
+              yaxis_title="Qtd. ITENS",
+              plot_bgcolor="rgba(0,0,0,0)",
+              paper_bgcolor="rgba(0,0,0,0)",
+              height=320,
+              font=dict(color=cor_texto_grafico),
+              legend=dict(
+                  orientation="h",
+                  yanchor="bottom",
+                  y=1.02,
+                  xanchor="center",
+                  x=0.5,
+                  font=dict(
+                      family=familia_fonte_grafico,
+                      size=9,
+                      color=cor_texto_grafico,
+                  ),
+              ),
+              xaxis=dict(
+                  showgrid=False,
+                  tickfont=dict(
+                      size=11,
+                      family=familia_fonte_grafico,
+                      color=cor_texto_grafico,
+                  ),
+              ),
+              yaxis=dict(
+                  showgrid=True,
+                  gridcolor=tokens_tema["grade"],
+              ),
+          )
+          st.plotly_chart(
+              fig_crit_stat,
+              use_container_width=True,
+              config={"displayModeBar": False},
+              key="plotly_criticidade_vs_status",
+          )
+
+    with crit_status_c2:
+      st.markdown(
+          '<div class="section-header">ITENS CRÍTICOS</div>',
+          unsafe_allow_html=True,
+      )
+      criticos_df = unique_scs_aberto[unique_scs_aberto["Days"] >= 20]
+      top_critical = criticos_df.sort_values(by="Days", ascending=False)[
+          [col_sc, "CC_clean", "Days"]
+      ].head(8)
+      top_critical.columns = ["Nº SC", "C. CUSTO", "ATRASO"]
+      top_critical["ATRASO"] = top_critical["ATRASO"].astype(str) + " DIAS 🔥"
+      # Mesma altura do gráfico ao lado (320px) pra as duas caixas alinharem.
+      with st.container(key="itens_criticos_wrap"):
+        st.dataframe(
+            top_critical, use_container_width=True, height=320, hide_index=True
+        )
+
+    st.markdown("---")
     row2_c1, row2_c2 = st.columns(2)
 
     with row2_c1:
@@ -1093,113 +1200,6 @@ if df is not None:
             use_container_width=True,
             config={"displayModeBar": False},
             key=chave_crit,
-        )
-
-    st.markdown("---")
-    _, crit_status_c1, crit_status_c2, _ = st.columns([0.4, 2.0, 0.8, 0.4])
-
-    with crit_status_c1:
-      st.markdown(
-          '<div class="section-header">CRITICIDADE VS STATUS (QTD.'
-          ' ITENS)</div>',
-          unsafe_allow_html=True,
-      )
-      if col_criticidade:
-        df_crit_stat = df_aberto[
-            df_aberto[col_criticidade]
-            .astype(str)
-            .str.upper()
-            .isin(["ROTINEIRA", "EMERGENCIAL"])
-        ]
-        if not df_crit_stat.empty:
-          crit_stats = (
-              df_crit_stat.groupby([col_criticidade, "Status_Detalhado"])
-              .size()
-              .reset_index(name="Quantidade")
-          )
-          color_map = {
-              "NO PRAZO": "#22c55e",
-              "ATENÇÃO": "#f59e0b",
-              "FORA DO PRAZO": "#ef4444",
-          }
-          fig_crit_stat = go.Figure()
-          for status_val in ["NO PRAZO", "ATENÇÃO", "FORA DO PRAZO"]:
-            df_sub = crit_stats[
-                crit_stats["Status_Detalhado"].str.upper() == status_val
-            ]
-            if not df_sub.empty:
-              fig_crit_stat.add_trace(
-                  go.Bar(
-                      x=df_sub[col_criticidade],
-                      y=df_sub["Quantidade"],
-                      name=status_val.title(),
-                      marker_color=color_map.get(status_val, "#718096"),
-                      text=df_sub["Quantidade"],
-                      textposition="auto",
-                      textfont=dict(
-                          size=11,
-                          color=cor_texto_grafico,
-                          family=familia_fonte_grafico,
-                      ),
-                  )
-              )
-          fig_crit_stat.update_layout(
-              barmode="group",
-              bargap=0.04,
-              bargroupgap=0.02,
-              xaxis_title="",
-              yaxis_title="Qtd. ITENS",
-              plot_bgcolor="rgba(0,0,0,0)",
-              paper_bgcolor="rgba(0,0,0,0)",
-              height=320,
-              font=dict(color=cor_texto_grafico),
-              legend=dict(
-                  orientation="h",
-                  yanchor="bottom",
-                  y=1.02,
-                  xanchor="center",
-                  x=0.5,
-                  font=dict(
-                      family=familia_fonte_grafico,
-                      size=9,
-                      color=cor_texto_grafico,
-                  ),
-              ),
-              xaxis=dict(
-                  showgrid=False,
-                  tickfont=dict(
-                      size=11,
-                      family=familia_fonte_grafico,
-                      color=cor_texto_grafico,
-                  ),
-              ),
-              yaxis=dict(
-                  showgrid=True,
-                  gridcolor=tokens_tema["grade"],
-              ),
-          )
-          st.plotly_chart(
-              fig_crit_stat,
-              use_container_width=True,
-              config={"displayModeBar": False},
-              key="plotly_criticidade_vs_status",
-          )
-
-    with crit_status_c2:
-      st.markdown(
-          '<div class="section-header">ITENS CRÍTICOS</div>',
-          unsafe_allow_html=True,
-      )
-      criticos_df = unique_scs_aberto[unique_scs_aberto["Days"] >= 20]
-      top_critical = criticos_df.sort_values(by="Days", ascending=False)[
-          [col_sc, "CC_clean", "Days"]
-      ].head(8)
-      top_critical.columns = ["Nº SC", "C. CUSTO", "ATRASO"]
-      top_critical["ATRASO"] = top_critical["ATRASO"].astype(str) + " DIAS 🔥"
-      # Mesma altura do gráfico ao lado (320px) pra as duas caixas alinharem.
-      with st.container(key="itens_criticos_wrap"):
-        st.dataframe(
-            top_critical, use_container_width=True, height=320, hide_index=True
         )
 
     st.markdown("---")
