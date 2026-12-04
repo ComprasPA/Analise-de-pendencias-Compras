@@ -799,12 +799,12 @@ if df is not None:
     # Totvs (ver logica_panorama).
     st.markdown(
         "<div style='text-align: center; font-weight: 600; font-size: .95rem; margin: 18px 0 2px;'>Pedidos e itens fechados por mês</div>"
-        "<div style='text-align: center; font-size: .72rem; color: var(--muted); margin-bottom: 4px;'>coluna estreita (na frente) = pedidos · coluna larga (atrás) = itens · por comprador, últimos 12 meses</div>",
+        "<div style='text-align: center; font-size: .72rem; color: var(--muted); margin-bottom: 4px;'>coluna estreita (na frente) = pedidos · coluna larga (atrás) = itens · número de cima = itens, de baixo = pedidos · últimos 12 meses</div>",
         unsafe_allow_html=True,
     )
     meses_grafico = pd.period_range(end=hoje.to_period("M"), periods=12, freq="M").strftime("%Y-%m").tolist()
     cores_compradores = {"Ednilson": "#3b82f6", "Dayana": "#8b5cf6", "Sílvio": "#14b8a6", "Priscila": "#f59e0b"}
-    largura_grupo = 0.84
+    largura_grupo = 0.94
     largura_comprador = largura_grupo / len(compradores)
     fig_mensal = go.Figure()
     for i_comp, comp in enumerate(compradores):
@@ -818,31 +818,31 @@ if df is not None:
       cor = cores_compradores.get(comp)
       fig_mensal.add_trace(
           go.Bar(
-              x=centro_x, y=itens_mes.values, width=largura_comprador * 0.92,
+              x=centro_x, y=itens_mes.values, width=largura_comprador * 0.96,
               name=f"{comp} · itens", legendgroup=comp, showlegend=False,
               marker=dict(color=cor, opacity=0.35, cornerradius=6),
-              text=[str(int(q)) if q else "" for q in itens_mes.values],
+              text=[
+                  f"{int(i)}<br><span style='color:{cor}'><b>{int(pd_)}</b></span>" if i or pd_ else ""
+                  for i, pd_ in zip(itens_mes.values, pedidos_mes.values)
+              ],
               textposition="outside", cliponaxis=False,
-              textfont=dict(size=9, color=cor_texto_grafico, family=familia_fonte_grafico),
+              textfont=dict(size=10, color=cor_texto_grafico, family=familia_fonte_grafico),
               customdata=[rotulo_mes(m) for m in meses_grafico],
               hovertemplate="%{customdata}<br>" + comp + ": %{y} item(ns)<extra></extra>",
           )
       )
       fig_mensal.add_trace(
           go.Bar(
-              x=centro_x, y=pedidos_mes.values, width=largura_comprador * 0.6,
+              x=centro_x, y=pedidos_mes.values, width=largura_comprador * 0.66,
               name=comp, legendgroup=comp,
               marker=dict(color=cor, cornerradius=6),
-              text=[str(int(q)) if q else "" for q in pedidos_mes.values],
-              textposition="outside", cliponaxis=False,
-              textfont=dict(size=9, color=cor, family=familia_fonte_grafico),
               customdata=[rotulo_mes(m) for m in meses_grafico],
               hovertemplate="%{customdata}<br>" + comp + ": %{y} pedido(s)<extra></extra>",
           )
       )
     fig_mensal.update_layout(
         barmode="overlay",
-        height=340,
+        height=380,
         plot_bgcolor="rgba(0,0,0,0)",
         paper_bgcolor="rgba(0,0,0,0)",
         font=dict(color=cor_texto_grafico, family=familia_fonte_grafico),
