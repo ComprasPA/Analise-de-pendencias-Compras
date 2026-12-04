@@ -539,8 +539,8 @@ def test_usuario_desconhecido_ou_vazio_cai_no_cc():
   assert _compradores(["JUANMARTINS", "", None], ["1238", "1225", "9999"]) == ["Ednilson", "Sílvio", "Dayana"]
 
 
-def test_priscila_por_prefixo_do_login():
-  assert _compradores(["PRISCILA.SOUZA", "PRISCILAM"], ["1238", "1225"]) == ["Priscila", "Priscila"]
+def test_priscila_pelo_login():
+  assert _compradores(["priscila.rodrigues", "PRISCILA.OUTRA"], ["1238", "1225"]) == ["Priscila", "Sílvio"]
 
 
 def test_item_com_pedido_usa_o_usuario_da_aba_pedidos():

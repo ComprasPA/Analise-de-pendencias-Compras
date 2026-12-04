@@ -84,13 +84,11 @@ COL_USUARIO_PEDIDO = "NOME USUARIO"
 #   - FABIOFERREIRA: ignorado de propósito (regra do usuário, 2026-12-04);
 #   - SILVIO.SILVEIRA: fica de fora porque vale a regra do CC - nos CCs dele
 #     é dele, nos CCs de outro comprador o pedido é do comprador daquele CC.
-# Priscila ainda não tem login conhecido: qualquer login que comece com
-# PRISCILA vale por ela (ver PREFIXOS_USUARIO_COMPRADOR) até confirmar o real.
 USUARIO_COMPRADOR = {
     "EDNILSONBRITO": "Ednilson",
     "DAIANALIMA": "Dayana",
+    "PRISCILARODRIGUES": "Priscila",
 }
-PREFIXOS_USUARIO_COMPRADOR = {"PRISCILA": "Priscila"}
 
 # Pedidos que não contam como "pedido fechado" no gráfico mensal: o Totvs
 # deixou de ter o pedido, ou ele foi rejeitado.
@@ -113,8 +111,6 @@ def comprador_por_usuario(usuarios, ccs):
   por_cc = comprador_por_cc(ccs)
   normalizado = usuarios.map(_usuario_normalizado)
   direto = normalizado.map(USUARIO_COMPRADOR)
-  for prefixo, comprador in PREFIXOS_USUARIO_COMPRADOR.items():
-    direto = direto.where(~normalizado.str.startswith(prefixo), comprador)
   return direto.fillna(por_cc)
 
 
