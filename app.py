@@ -1023,7 +1023,7 @@ if df is not None:
         )
 
     st.markdown("---")
-    _, crit_status_c1, crit_status_c2, _ = st.columns([0.8, 1.2, 0.8, 0.8])
+    _, crit_status_c1, crit_status_c2, _ = st.columns([0.62, 1.56, 0.8, 0.62])
 
     with crit_status_c1:
       st.markdown(
@@ -1072,6 +1072,8 @@ if df is not None:
               )
           fig_crit_stat.update_layout(
               barmode="group",
+              bargap=0.12,
+              bargroupgap=0.05,
               xaxis_title="",
               yaxis_title="Qtd. ITENS",
               plot_bgcolor="rgba(0,0,0,0)",
