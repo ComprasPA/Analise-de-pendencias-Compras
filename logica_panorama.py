@@ -90,6 +90,13 @@ USUARIO_COMPRADOR = {
     "PRISCILARODRIGUES": "Priscila",
 }
 
+# Logins que NÃO são de nenhum comprador atual (regra do usuário, 2026-12-04):
+# pedidos deles não entram na conta de ninguém - nem pelo centro de custo. Os
+# itens com pedido emitido por eles ficam com o rótulo SEM_COMPRADOR, que não
+# é um comprador do painel.
+SEM_COMPRADOR = "Outros"
+USUARIOS_SEM_COMPRADOR = {"LUISROCHA", "JUANMARTINS", "PALOMAO", "BIANCAGEISSLER"}  # PALOMAO = PALOMA.O
+
 # Pedidos que não contam como "pedido fechado" no gráfico mensal: o Totvs
 # deixou de ter o pedido, ou ele foi rejeitado.
 STATUS_PEDIDO_NAO_FECHADO = {"EXCLUÍDO DO TOTVS", "EXCLUIDO DO TOTVS", "REJEITADO"}
@@ -107,10 +114,11 @@ def comprador_por_cc(ccs):
 def comprador_por_usuario(usuarios, ccs):
   """Comprador de cada pedido a partir do 'Nome Usuario' do Totvs; sem login
   reconhecido (ou vazio, ou FABIOFERREIRA, ou SILVIO.SILVEIRA) vale o centro
-  de custo. Duas séries com o mesmo índice."""
+  de custo; os de USUARIOS_SEM_COMPRADOR viram SEM_COMPRADOR. Duas séries com o mesmo índice."""
   por_cc = comprador_por_cc(ccs)
   normalizado = usuarios.map(_usuario_normalizado)
   direto = normalizado.map(USUARIO_COMPRADOR)
+  direto = direto.where(~normalizado.isin(USUARIOS_SEM_COMPRADOR), SEM_COMPRADOR)
   return direto.fillna(por_cc)
 
 
@@ -146,6 +154,9 @@ def pedidos_fechados_por_mes(df_pedidos):
     itens_por_pedido = p.drop_duplicates(["_ped", "_item"]).groupby("_ped").size()
   else:
     itens_por_pedido = p.groupby("_ped").size()
+  p = p[p["_comp"] != SEM_COMPRADOR]
+  if p.empty:
+    return pd.DataFrame(columns=colunas)
   unicos = p.drop_duplicates("_ped")
   unicos = unicos.assign(ym=unicos["_dt"].dt.strftime("%Y-%m"), itens=unicos["_ped"].map(itens_por_pedido))
   return (

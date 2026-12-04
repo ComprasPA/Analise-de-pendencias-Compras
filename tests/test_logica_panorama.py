@@ -536,7 +536,26 @@ def test_silvio_nos_ccs_de_outro_comprador_vale_o_comprador_do_cc():
 
 
 def test_usuario_desconhecido_ou_vazio_cai_no_cc():
-  assert _compradores(["JUANMARTINS", "", None], ["1238", "1225", "9999"]) == ["Ednilson", "Sílvio", "Dayana"]
+  assert _compradores(["APRENDIZ.COMPRAS", "", None], ["1238", "1225", "9999"]) == ["Ednilson", "Sílvio", "Dayana"]
+
+
+def test_logins_que_nao_sao_de_comprador_ficam_fora_mesmo_em_cc_de_comprador():
+  r = _compradores(["LUISROCHA", "JUANMARTINS", "PALOMA.O", "BIANCAGEISSLER"], ["1238", "1225", "1223", "9999"])
+  assert r == ["Outros"] * 4
+
+
+def test_pedidos_de_logins_sem_comprador_nao_entram_no_grafico_mensal():
+  tab = _pedidos_tab()
+  tab.loc[0:1, "NOME USUARIO"] = "LUISROCHA"   # pedido 1001, CC 1238 (Ednilson)
+  r = pedidos_fechados_por_mes(tab)
+  assert ("2026-10", "Ednilson") not in set(zip(r["ym"], r["comp"]))
+  assert "Outros" not in set(r["comp"])
+
+
+def test_item_com_pedido_de_login_sem_comprador_nao_conta_pra_ninguem():
+  pedidos = pd.DataFrame({"SOLICITAÇÃO": ["100003"], "PRODUTO": ["P3"], "NOME USUARIO": ["JUANMARTINS"]})
+  df = processar_panorama(_df_solicitacoes(), _df_criticidade(), pedidos, HOJE)["df"]
+  assert dict(zip(df["SOLICITAÇÃO"], df["Comprador_Resp"]))["100003"] == "Outros"
 
 
 def test_priscila_pelo_login():
