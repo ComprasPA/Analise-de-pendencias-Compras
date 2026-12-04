@@ -1049,29 +1049,20 @@ if df is not None:
               "ATENÇÃO": "#f59e0b",
               "FORA DO PRAZO": "#ef4444",
           }
-          # Pareto: uma barra por combinação criticidade x status, da maior
-          # pra menor, com a linha de % acumulado no eixo da direita.
-          pareto = crit_stats.copy()
-          pareto["Rotulo"] = (
-              pareto[col_criticidade].astype(str).str.title()
-              + "<br>"
-              + pareto["Status_Detalhado"]
-          )
-          pareto = pareto.sort_values("Quantidade", ascending=False).reset_index(drop=True)
-          pareto["Acumulado"] = pareto["Quantidade"].cumsum() / pareto["Quantidade"].sum() * 100
           fig_crit_stat = go.Figure()
           for status_val in ["NO PRAZO", "ATENÇÃO", "FORA DO PRAZO"]:
-            df_sub = pareto[pareto["Status_Detalhado"].str.upper() == status_val]
+            df_sub = crit_stats[
+                crit_stats["Status_Detalhado"].str.upper() == status_val
+            ]
             if not df_sub.empty:
               fig_crit_stat.add_trace(
                   go.Bar(
-                      x=df_sub["Rotulo"],
+                      x=df_sub[col_criticidade],
                       y=df_sub["Quantidade"],
                       name=status_val.title(),
                       marker_color=color_map.get(status_val, "#718096"),
                       text=df_sub["Quantidade"],
-                      textposition="outside",
-                      cliponaxis=False,
+                      textposition="auto",
                       textfont=dict(
                           size=11,
                           color=cor_texto_grafico,
@@ -1079,24 +1070,10 @@ if df is not None:
                       ),
                   )
               )
-          fig_crit_stat.add_trace(
-              go.Scatter(
-                  x=pareto["Rotulo"],
-                  y=pareto["Acumulado"],
-                  name="% acumulado",
-                  yaxis="y2",
-                  mode="lines+markers+text",
-                  line=dict(color=tokens_tema["accent"], width=2),
-                  marker=dict(size=6, color=tokens_tema["accent"]),
-                  text=[f"{v:.0f}%" for v in pareto["Acumulado"]],
-                  textposition="top center",
-                  textfont=dict(size=9, color=tokens_tema["accent"], family=familia_fonte_grafico),
-                  hovertemplate="%{x}: %{y:.1f}% acumulado<extra></extra>",
-              )
-          )
           fig_crit_stat.update_layout(
-              barmode="overlay",
-              bargap=0.15,
+              barmode="group",
+              bargap=0.12,
+              bargroupgap=0.05,
               xaxis_title="",
               yaxis_title="Qtd. ITENS",
               plot_bgcolor="rgba(0,0,0,0)",
@@ -1117,11 +1094,8 @@ if df is not None:
               ),
               xaxis=dict(
                   showgrid=False,
-                  type="category",
-                  categoryorder="array",
-                  categoryarray=list(pareto["Rotulo"]),
                   tickfont=dict(
-                      size=9,
+                      size=11,
                       family=familia_fonte_grafico,
                       color=cor_texto_grafico,
                   ),
@@ -1129,16 +1103,6 @@ if df is not None:
               yaxis=dict(
                   showgrid=True,
                   gridcolor=tokens_tema["grade"],
-                  range=[0, int(pareto["Quantidade"].max() * 1.2)],
-              ),
-              yaxis2=dict(
-                  overlaying="y",
-                  side="right",
-                  range=[0, 110],
-                  tickvals=[0, 25, 50, 75, 100],
-                  ticksuffix="%",
-                  showgrid=False,
-                  tickfont=dict(size=9, color=cor_texto_grafico, family=familia_fonte_grafico),
               ),
           )
           st.plotly_chart(
