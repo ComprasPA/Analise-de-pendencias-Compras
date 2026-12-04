@@ -34,6 +34,9 @@ MAPA_COMPRADORES = {
     "1239": "Ednilson",
     "1232": "Ednilson",
     "1217": "Ednilson",
+    "1246": "Dayana",
+    "1247": "Sílvio",
+    "1248": "Sílvio",
 }
 
 # Status manuais lançados no Portal do Comprador (nunca mexidos por aqui,

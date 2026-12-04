@@ -494,3 +494,11 @@ def test_centro_de_custo_1217_e_do_ednilson():
   from logica_panorama import MAPA_COMPRADORES
 
   assert MAPA_COMPRADORES["1217"] == "Ednilson"
+
+
+def test_centros_de_custo_novos_de_2027():
+  from logica_panorama import MAPA_COMPRADORES
+
+  assert MAPA_COMPRADORES["1246"] == "Dayana"
+  assert MAPA_COMPRADORES["1247"] == "Sílvio"
+  assert MAPA_COMPRADORES["1248"] == "Sílvio"
