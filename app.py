@@ -799,7 +799,7 @@ if df is not None:
     # Totvs (ver logica_panorama).
     st.markdown(
         "<div style='text-align: center; font-weight: 600; font-size: .95rem; margin: 18px 0 2px;'>Pedidos e itens fechados por mês</div>"
-        "<div style='text-align: center; font-size: .72rem; color: var(--muted); margin-bottom: 4px;'>coluna da frente = pedidos · coluna de trás = itens (número acima) · últimos 12 meses</div>",
+        "<div style='text-align: center; font-size: .72rem; color: var(--muted); margin-bottom: 4px;'>coluna da frente = pedidos · coluna de trás = itens · número de cima = itens, de baixo = pedidos · últimos 12 meses</div>",
         unsafe_allow_html=True,
     )
     meses_grafico = pd.period_range(end=hoje.to_period("M"), periods=12, freq="M").strftime("%Y-%m").tolist()
@@ -807,11 +807,6 @@ if df is not None:
     largura_grupo = 0.98
     largura_comprador = largura_grupo / len(compradores)
     fig_mensal = go.Figure()
-    # O número de pedidos vai DENTRO da coluna da frente quando ela é alta o
-    # bastante pra caber o texto (>= ~6% do maior valor do gráfico); nas
-    # baixas, ele sobe e empilha embaixo do número de itens, acima da coluna.
-    teto_itens = max(int(pedidos_mensais["itens"].max()) if not pedidos_mensais.empty else 0, 1)
-    altura_minima_dentro = teto_itens * 0.06
     for i_comp, comp in enumerate(compradores):
       dados_comp = pedidos_mensais[pedidos_mensais["comp"] == comp].set_index("ym")
       pedidos_mes = dados_comp["qtd"].reindex(meses_grafico, fill_value=0)
@@ -827,8 +822,7 @@ if df is not None:
               name=f"{comp} · itens", legendgroup=comp, showlegend=False,
               marker=dict(color=cor, opacity=0.35, cornerradius=6),
               text=[
-                  (str(int(i)) if pd_ >= altura_minima_dentro else f"{int(i)}<br><span style='color:{cor}'><b>{int(pd_)}</b></span>")
-                  if i or pd_ else ""
+                  f"{int(i)}<br><span style='color:{cor}'><b>{int(pd_)}</b></span>" if i or pd_ else ""
                   for i, pd_ in zip(itens_mes.values, pedidos_mes.values)
               ],
               textposition="outside", cliponaxis=False,
@@ -842,9 +836,6 @@ if df is not None:
               x=centro_x, y=pedidos_mes.values, width=largura_comprador * 0.8,
               name=comp, legendgroup=comp,
               marker=dict(color=cor, cornerradius=6),
-              text=[str(int(q)) if q >= altura_minima_dentro else "" for q in pedidos_mes.values],
-              textposition="inside", insidetextanchor="end",
-              textfont=dict(size=10, color="#ffffff", family=familia_fonte_grafico),
               customdata=[rotulo_mes(m) for m in meses_grafico],
               hovertemplate="%{customdata}<br>" + comp + ": %{y} pedido(s)<extra></extra>",
           )
