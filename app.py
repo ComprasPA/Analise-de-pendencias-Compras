@@ -680,6 +680,10 @@ if df is not None:
                 color_discrete_map=color_status_map,
             )
             fig_comp_ind.update_traces(
+                # sem a caixa de informação ao passar o mouse: ela cobria a barra e atrapalhava o clique
+                # que abre a lista de solicitações (o número e o % já aparecem escritos na barra)
+                hoverinfo="none",
+                hovertemplate=None,  # o px.bar põe um template próprio, que reabriria a caixa
                 textposition="outside",
                 textfont=dict(
                     size=10,
