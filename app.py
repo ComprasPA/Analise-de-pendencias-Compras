@@ -28,7 +28,7 @@ from logica_panorama import (
     processar_panorama,
 )
 
-st.set_page_config(layout="wide", page_title="Panorama Executivo de Suprimentos")
+st.set_page_config(layout="wide", page_title="Indicadores de Compras")
 
 FILE_ID = "1e7pQ512ge5XMnXxsRODEO7V48KgWo6FpKeITFqBSg1o"
 GOOGLE_SHEET_URL = f"https://docs.google.com/spreadsheets/d/{FILE_ID}/export?format=xlsx"
@@ -141,7 +141,7 @@ with st.container(key="header_card"):
         """
         <div class="brand-text-block">
             <span class="brand-eyebrow">Coordenação de Suprimentos</span>
-            <span class="brand-subtitle">Panorama Executivo de Suprimentos</span>
+            <span class="brand-subtitle">Indicadores de Compras</span>
         </div>
         """,
         unsafe_allow_html=True,
@@ -269,7 +269,7 @@ if df is not None:
         f"""
         <div class="app-header">
             <div>
-                <h1 class="app-title">Panorama de Requisições Pendentes de Compra</h1>
+                <h1 class="app-title">Backlog de Requisições Pendentes de Compra</h1>
                 <div class="app-subtitle">Diagnóstico e validação estratégica — volumetria, criticidade e status dos itens em aberto</div>
             </div>
             <div class="app-chips">
