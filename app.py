@@ -464,25 +464,20 @@ if df is not None:
         "fora_prazo",
     )
 
-    # Compra direta não entra nos totais do backlog; este botão abre só os
-    # itens de compra direta ainda pendentes (não Atendidos).
+    # Compra direta não entra nos totais do backlog; o quadro "COMPRAS DIRETAS
+    # PENDENTES" (ao lado de ITENS CRÍTICOS) mostra só as abertas e, ao clicar
+    # numa barra, abre o popup com as solicitações.
     df_compra_direta = df[
         (df["Status_Detalhado"] != "Atendidas")
         & (df[col_criticidade].astype(str).str.upper() == CRITICIDADE_COMPRA_DIRETA)
     ]
-    _, col_btn_cd = st.columns([4, 1.3])
-    with col_btn_cd:
-      abrir_compra_direta = st.button(
-          f"Compras diretas pendentes · {len(df_compra_direta)}",
-          key="btn_compras_diretas_pendentes",
-          use_container_width=True,
-      )
 
     @st.dialog("Compras Diretas Pendentes", width="large")
-    def mostrar_compras_diretas_dialog(df_lista):
+    def mostrar_compras_diretas_dialog(df_lista, status_clicado=None):
       qtd_scs = df_lista[col_sc].astype(str).str.split(".").str[0].nunique()
+      recorte = f" — {status_clicado}" if status_clicado else ""
       st.markdown(
-          f"<div style='color: {cor_texto_grafico};'><b>{len(df_lista)} item(ns)</b> em <b>{qtd_scs} solicitação(ões)</b> de compra direta ainda pendentes</div>",
+          f"<div style='color: {cor_texto_grafico};'><b>{len(df_lista)} item(ns)</b> em <b>{qtd_scs} solicitação(ões)</b> de compra direta ainda pendentes{recorte}</div>",
           unsafe_allow_html=True,
       )
       colunas_cd = [
@@ -503,9 +498,6 @@ if df is not None:
               tabela_cd, ["Solicitação", "CENTRO DE CUSTO", "PRODUTO", "Comprador", "Prazo", "Dias"],
           ),
       )
-
-    if abrir_compra_direta:
-      mostrar_compras_diretas_dialog(df_compra_direta)
 
     st.markdown("---")
     st.markdown(
@@ -939,7 +931,7 @@ if df is not None:
         )
 
     st.markdown("---")
-    _, crit_status_c1, crit_status_c2, _ = st.columns([0.4, 2.0, 0.8, 0.4])
+    _, crit_status_c1, crit_status_c2, crit_status_c3 = st.columns([0.15, 2.0, 0.85, 1.15])
 
     with crit_status_c1:
       st.markdown(
@@ -1044,6 +1036,68 @@ if df is not None:
         st.dataframe(
             top_critical, use_container_width=True, height=320, hide_index=True
         )
+
+    with crit_status_c3:
+      st.markdown(
+          '<div class="section-header">COMPRAS DIRETAS PENDENTES (QTD. ITENS)</div>',
+          unsafe_allow_html=True,
+      )
+      ordem_cd = ["No Prazo", "Atenção", "Fora do Prazo"]
+      if df_compra_direta.empty:
+        st.info("Nenhuma compra direta pendente.")
+      else:
+        cont_cd = (
+            df_compra_direta["Status_Detalhado"].value_counts().reindex(ordem_cd, fill_value=0)
+        )
+        fig_cd = go.Figure(
+            go.Bar(
+                x=ordem_cd,
+                y=cont_cd.values,
+                marker_color=[color_status_map[st_] for st_ in ordem_cd],
+                text=cont_cd.values,
+                textposition="outside",
+                cliponaxis=False,
+                textfont=dict(size=11, color=cor_texto_grafico, family=familia_fonte_grafico),
+            )
+        )
+        fig_cd.update_layout(
+            xaxis_title="",
+            yaxis_title="Qtd. ITENS",
+            plot_bgcolor="rgba(0,0,0,0)",
+            paper_bgcolor="rgba(0,0,0,0)",
+            height=300,
+            bargap=0.25,
+            font=dict(color=cor_texto_grafico),
+            margin=dict(t=24),
+            xaxis=dict(
+                showgrid=False,
+                tickfont=dict(size=11, family=familia_fonte_grafico, color=cor_texto_grafico),
+            ),
+            yaxis=dict(
+                showgrid=True,
+                gridcolor=tokens_tema["grade"],
+                range=[0, max(int(cont_cd.max()) * 1.2, 1)],
+            ),
+        )
+        evento_cd = st.plotly_chart(
+            fig_cd,
+            use_container_width=True,
+            config={"displayModeBar": False},
+            key="plotly_compras_diretas_pendentes",
+            on_select="rerun",
+            selection_mode="points",
+        )
+        st.markdown(
+            "<div style='text-align: center; font-size: 0.68rem; color: #64748b; margin-top: -8px;'>💡 Clique numa barra pra ver as solicitações</div>",
+            unsafe_allow_html=True,
+        )
+        pontos_cd = evento_cd.get("selection", {}).get("points", []) if evento_cd else []
+        if pontos_cd:
+          status_cd = pontos_cd[0].get("x")
+          if status_cd in ordem_cd:
+            mostrar_compras_diretas_dialog(
+                df_compra_direta[df_compra_direta["Status_Detalhado"] == status_cd], status_cd
+            )
 
     st.markdown("---")
     row2_c1, row2_c2 = st.columns(2)
