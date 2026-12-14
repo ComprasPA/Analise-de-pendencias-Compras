@@ -17,6 +17,7 @@ from painel_criticidade import renderizar_criticidade_solicitacoes
 from logica_criticidade import rotulo_mes
 from logica_panorama import (
     COL_COTACAO,
+    CRITICIDADE_COMPRA_DIRETA,
     COMPRADORES,
     COL_DT_EMISSAO,
     LIMITE_SLA_DIAS,
@@ -527,8 +528,11 @@ if df is not None:
         )
 
         df_comp_total = df[df["Comprador_Resp"] == comp].copy()
+        # Compra direta não é backlog de compra do comprador (não passa por
+        # cotação/fila): fica fora das barras, do popup e da fila.
         df_comp_aberto = df_comp_total[
-            df_comp_total["Status_Detalhado"] != "Atendidas"
+            (df_comp_total["Status_Detalhado"] != "Atendidas")
+            & (df_comp_total[col_criticidade].astype(str).str.upper() != CRITICIDADE_COMPRA_DIRETA)
         ].copy()
 
         # "Fila" é o backlog atual - só itens ainda em aberto, senão soma

@@ -622,3 +622,11 @@ def test_pedidos_por_mes_sem_coluna_usuario_usa_cc():
 def test_pedidos_por_mes_vazio_ou_sem_colunas_devolve_vazio():
   assert pedidos_fechados_por_mes(pd.DataFrame(columns=["SOLICITAÇÃO", "PRODUTO"])).empty
   assert list(pedidos_fechados_por_mes(pd.DataFrame()).columns) == ["ym", "comp", "qtd", "itens"]
+
+
+def test_compra_direta_fica_fora_da_fila_do_comprador_no_snapshot():
+  df = _df_solicitacoes()
+  crit = pd.DataFrame({"Solicitacao": ["100001", "100005"], "Criticidade": ["COMPRA DIRETA", "ROTINEIRA"]})
+  sem = processar_panorama(df, _df_criticidade(), _df_pedidos(), HOJE)["snapshot_atual"]["compradores"]["Sílvio"]["sem_pedido"]
+  com = processar_panorama(df, crit, _df_pedidos(), HOJE)["snapshot_atual"]["compradores"]["Sílvio"]["sem_pedido"]
+  assert com == sem - 1   # a SC 100001 (compra direta, CC 1225 = Sílvio, em aberto) sai da fila

@@ -409,7 +409,11 @@ def processar_panorama(df, df_criticidade, df_pedidos, hoje):
 
   for comp in COMPRADORES_SNAPSHOT:
     df_c = df[df["Comprador_Resp"] == comp]
-    df_c_aberto = df_c[df_c["Status_Detalhado"] != "Atendidas"]
+    # Mesma regra do painel: compra direta não entra na fila do comprador.
+    df_c_aberto = df_c[
+        (df_c["Status_Detalhado"] != "Atendidas")
+        & (df_c[col_criticidade].astype(str).str.upper() != CRITICIDADE_COMPRA_DIRETA)
+    ]
 
     sem_ped_comp = int(
         (~df_c_aberto["Tem_Pedido"].fillna(False).astype(bool)).sum()
