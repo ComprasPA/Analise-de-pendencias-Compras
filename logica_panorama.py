@@ -353,7 +353,13 @@ def processar_panorama(df, df_criticidade, df_pedidos, hoje):
       classificar_aging, axis=1
   )
 
-  df_aberto = df[df["Status_Detalhado"] != "Atendidas"].copy()
+  # Compra direta não é backlog de compra (não passa por cotação/fila): fica
+  # fora de todos os totais "em aberto" - volumetria, gauges, TOP 10 CC,
+  # criticidade x status, itens críticos (decisão do usuário, 2026-12-14).
+  df_aberto = df[
+      (df["Status_Detalhado"] != "Atendidas")
+      & (df[col_criticidade].astype(str).str.upper() != CRITICIDADE_COMPRA_DIRETA)
+  ].copy()
   df_aberto = df_aberto.dropna(subset=[col_sc])
   df_aberto[col_sc] = (
       df_aberto[col_sc].astype(str).str.split(".").str[0].str.zfill(6)

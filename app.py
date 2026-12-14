@@ -464,7 +464,48 @@ if df is not None:
         "fora_prazo",
     )
 
-    st.markdown("<br>", unsafe_allow_html=True)
+    # Compra direta não entra nos totais do backlog; este botão abre só os
+    # itens de compra direta ainda pendentes (não Atendidos).
+    df_compra_direta = df[
+        (df["Status_Detalhado"] != "Atendidas")
+        & (df[col_criticidade].astype(str).str.upper() == CRITICIDADE_COMPRA_DIRETA)
+    ]
+    _, col_btn_cd = st.columns([4, 1.3])
+    with col_btn_cd:
+      abrir_compra_direta = st.button(
+          f"Compras diretas pendentes · {len(df_compra_direta)}",
+          key="btn_compras_diretas_pendentes",
+          use_container_width=True,
+      )
+
+    @st.dialog("Compras Diretas Pendentes", width="large")
+    def mostrar_compras_diretas_dialog(df_lista):
+      qtd_scs = df_lista[col_sc].astype(str).str.split(".").str[0].nunique()
+      st.markdown(
+          f"<div style='color: {cor_texto_grafico};'><b>{len(df_lista)} item(ns)</b> em <b>{qtd_scs} solicitação(ões)</b> de compra direta ainda pendentes</div>",
+          unsafe_allow_html=True,
+      )
+      colunas_cd = [
+          c for c in [col_sc, "CENTRO DE CUSTO", "PRODUTO", "DESCRICAO", "Comprador_Resp", "Status_Detalhado", "Days"]
+          if c in df_lista.columns
+      ]
+      tabela_cd = (
+          df_lista[colunas_cd]
+          .rename(columns={
+              col_sc: "Solicitação", "Comprador_Resp": "Comprador",
+              "Status_Detalhado": "Prazo", "Days": "Dias",
+          })
+          .sort_values("Dias", ascending=False)
+      )
+      st.dataframe(
+          tabela_cd, use_container_width=True, hide_index=True, height=420,
+          column_config=estilo.colunas_centralizadas(
+              tabela_cd, ["Solicitação", "CENTRO DE CUSTO", "PRODUTO", "Comprador", "Prazo", "Dias"],
+          ),
+      )
+
+    if abrir_compra_direta:
+      mostrar_compras_diretas_dialog(df_compra_direta)
 
     st.markdown("---")
     st.markdown(

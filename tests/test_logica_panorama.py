@@ -630,3 +630,14 @@ def test_compra_direta_fica_fora_da_fila_do_comprador_no_snapshot():
   sem = processar_panorama(df, _df_criticidade(), _df_pedidos(), HOJE)["snapshot_atual"]["compradores"]["Sílvio"]["sem_pedido"]
   com = processar_panorama(df, crit, _df_pedidos(), HOJE)["snapshot_atual"]["compradores"]["Sílvio"]["sem_pedido"]
   assert com == sem - 1   # a SC 100001 (compra direta, CC 1225 = Sílvio, em aberto) sai da fila
+
+
+def test_compra_direta_fica_fora_dos_totais_em_aberto():
+  df = _df_solicitacoes()
+  crit = pd.DataFrame({"Solicitacao": ["100001", "100005"], "Criticidade": ["COMPRA DIRETA", "ROTINEIRA"]})
+  base = processar_panorama(df, _df_criticidade(), _df_pedidos(), HOJE)
+  r = processar_panorama(df, crit, _df_pedidos(), HOJE)
+  assert "100001" not in set(r["df_aberto"]["SOLICITAÇÃO"])
+  assert r["total_sc_unicas_aberto"] == base["total_sc_unicas_aberto"] - 1
+  assert r["total_linhas_aberto"] == base["total_linhas_aberto"] - 1
+  assert r["sem_pedido_total"] == base["sem_pedido_total"] - 1
