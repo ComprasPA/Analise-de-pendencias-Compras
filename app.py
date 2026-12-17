@@ -23,8 +23,9 @@ from logica_panorama import (
     LIMITE_SLA_DIAS,
     LIMITE_SLA_PADRAO,
     MAPA_COMPRADORES,
-    fila_compartilhada_com,
-    mascara_comprador,
+    GRUPOS_CARD,
+    mascara_grupo,
+    rotulo_grupo,
     STATUS_FORA_DO_BACKLOG,
     normalizar_criticidade,
     periodo_fechamento,
@@ -509,7 +510,7 @@ if df is not None:
     )
 
     compradores = COMPRADORES
-    colunas_st = st.columns(len(compradores))
+    colunas_st = st.columns(len(GRUPOS_CARD))
 
     color_status_map = {
         "No Prazo": "#22c55e",
@@ -555,21 +556,15 @@ if df is not None:
 
       return mostrar_solicitacoes_abertas_dialog
 
-    for comp, col_st in zip(compradores, colunas_st):
+    for membros_card, col_st in zip(GRUPOS_CARD, colunas_st):
+      comp = rotulo_grupo(membros_card)
       with col_st:
         st.markdown(
             f'<div style="text-align: center; font-weight: {weight_resumo}; font-size: 1.05rem; margin-bottom: 2px;">👤 {comp}</div>',
             unsafe_allow_html=True,
         )
-        parceiros = fila_compartilhada_com(comp)
-        if parceiros:
-          st.markdown(
-              f'<div style="text-align: center; font-size: 0.78rem; opacity: 0.75; margin-bottom: 2px;">'
-              f'Fila compartilhada com {" e ".join(parceiros)} · pedidos contam para quem emitiu</div>',
-              unsafe_allow_html=True,
-          )
 
-        df_comp_total = df[mascara_comprador(df, comp)].copy()
+        df_comp_total = df[mascara_grupo(df, membros_card)].copy()
         # Compra direta não é backlog de compra do comprador (não passa por
         # cotação/fila): fica fora das barras, do popup e da fila.
         df_comp_aberto = df_comp_total[
@@ -588,13 +583,17 @@ if df is not None:
             df_comp_total["Tem_Pedido"].fillna(False).astype(bool).sum()
         )
 
-        comp_ontem_data = (
-            dados_ontem.get("compradores", {}).get(comp, {})
-            if dados_ontem
-            else {}
+        # Ontem do card = soma dos snapshots dos membros (Dayana + Priscila).
+        _ontem_membros = [
+            dados_ontem.get("compradores", {}).get(m) for m in membros_card
+        ] if dados_ontem else []
+        _ontem_membros = [o for o in _ontem_membros if o]
+        sem_ped_ontem = (
+            sum(o.get("sem_pedido", 0) for o in _ontem_membros) if _ontem_membros else None
         )
-        sem_ped_ontem = comp_ontem_data.get("sem_pedido", None)
-        comprados_ontem = comp_ontem_data.get("comprados", None)
+        comprados_ontem = (
+            sum(o.get("comprados", 0) for o in _ontem_membros) if _ontem_membros else None
+        )
 
         if sem_ped_ontem is not None and comprados_ontem is not None:
           delta_sem_ped = sem_ped_atual - sem_ped_ontem

@@ -75,31 +75,21 @@ COMPRADORES = ["Ednilson", "Dayana", "Sílvio", "Priscila"]
 COMPRADORES_SNAPSHOT = COMPRADORES
 COMPRADOR_PADRAO = "Dayana"
 
-# Centros de custo compartilhados (regra do usuário, 2026-12-17, provisória):
-# os CCs da Dayana também são atendidos pela Priscila. A FILA (item ainda sem
-# Pedido) desses CCs aparece para as duas; o PEDIDO continua contando só para
-# quem o emitiu (login do Totvs - ver USUARIO_COMPRADOR). Dono do CC -> quem
-# divide a fila com ele.
-FILA_COMPARTILHADA = {"Dayana": ["Priscila"]}
+# Cards do bloco DESEMPENHO INDIVIDUAL (2026-12-17): Dayana e Priscila dividem
+# os mesmos centros de custo (regra provisória), então aparecem num card só,
+# "Dayana / Priscila" - a fila (itens sem Pedido) é a dos CCs atribuídos e os
+# pedidos contam para quem emitiu (Comprador_Resp). Os demais seguem 1 por card.
+GRUPOS_CARD = [("Ednilson",), ("Dayana", "Priscila"), ("Sílvio",)]
 
 
-def mascara_comprador(df, comp):
-  """Linhas que entram na conta de `comp`: as atribuídas a ele (Comprador_Resp)
-  mais, se ele divide a fila de outro comprador, os itens sem Pedido daquele
-  comprador. Itens com Pedido ficam só com quem emitiu."""
-  mascara = df["Comprador_Resp"] == comp
-  donos = [dono for dono, outros in FILA_COMPARTILHADA.items() if comp in outros]
-  if donos:
-    sem_pedido = ~df["Tem_Pedido"].fillna(False).astype(bool)
-    mascara = mascara | (df["Comprador_Resp"].isin(donos) & sem_pedido)
-  return mascara
+def rotulo_grupo(membros):
+  return " / ".join(membros)
 
 
-def fila_compartilhada_com(comp):
-  """Nomes com quem `comp` divide a fila (nos dois sentidos), para o rótulo do painel."""
-  if comp in FILA_COMPARTILHADA:
-    return list(FILA_COMPARTILHADA[comp])
-  return [dono for dono, outros in FILA_COMPARTILHADA.items() if comp in outros]
+def mascara_grupo(df, membros):
+  """Linhas atribuídas a qualquer comprador do grupo (Comprador_Resp)."""
+  return df["Comprador_Resp"].isin(list(membros))
+
 
 # Coluna da aba Pedidos com o "Nome Usuario" do MATA121 (gravada pelo import).
 COL_USUARIO_PEDIDO = "NOME USUARIO"
@@ -440,7 +430,7 @@ def processar_panorama(df, df_criticidade, df_pedidos, hoje):
   }
 
   for comp in COMPRADORES_SNAPSHOT:
-    df_c = df[mascara_comprador(df, comp)]
+    df_c = df[df["Comprador_Resp"] == comp]
     # Mesma regra do painel: compra direta não entra na fila do comprador.
     df_c_aberto = df_c[
         (df_c["Status_Detalhado"] != "Atendidas")
