@@ -23,6 +23,8 @@ from logica_panorama import (
     LIMITE_SLA_DIAS,
     LIMITE_SLA_PADRAO,
     MAPA_COMPRADORES,
+    fila_compartilhada_com,
+    mascara_comprador,
     STATUS_FORA_DO_BACKLOG,
     normalizar_criticidade,
     periodo_fechamento,
@@ -559,8 +561,15 @@ if df is not None:
             f'<div style="text-align: center; font-weight: {weight_resumo}; font-size: 1.05rem; margin-bottom: 2px;">👤 {comp}</div>',
             unsafe_allow_html=True,
         )
+        parceiros = fila_compartilhada_com(comp)
+        if parceiros:
+          st.markdown(
+              f'<div style="text-align: center; font-size: 0.78rem; opacity: 0.75; margin-bottom: 2px;">'
+              f'Fila compartilhada com {" e ".join(parceiros)} · pedidos contam para quem emitiu</div>',
+              unsafe_allow_html=True,
+          )
 
-        df_comp_total = df[df["Comprador_Resp"] == comp].copy()
+        df_comp_total = df[mascara_comprador(df, comp)].copy()
         # Compra direta não é backlog de compra do comprador (não passa por
         # cotação/fila): fica fora das barras, do popup e da fila.
         df_comp_aberto = df_comp_total[

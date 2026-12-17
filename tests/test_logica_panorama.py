@@ -641,3 +641,27 @@ def test_compra_direta_fica_fora_dos_totais_em_aberto():
   assert r["total_sc_unicas_aberto"] == base["total_sc_unicas_aberto"] - 1
   assert r["total_linhas_aberto"] == base["total_linhas_aberto"] - 1
   assert r["sem_pedido_total"] == base["sem_pedido_total"] - 1
+
+
+# --- Fila compartilhada Dayana -> Priscila (regra provisória, 2026-12-17) ------
+
+def test_fila_da_dayana_aparece_para_priscila_e_pedidos_ficam_separados():
+  from logica_panorama import mascara_comprador, fila_compartilhada_com
+  df = pd.DataFrame({
+      "Comprador_Resp": ["Dayana", "Dayana", "Priscila", "Sílvio"],
+      "Tem_Pedido":     [False,    True,     True,       False],
+  })
+  # Dayana: a fila (sem pedido) e o pedido que ela emitiu.
+  assert mascara_comprador(df, "Dayana").tolist() == [True, True, False, False]
+  # Priscila: a mesma fila da Dayana + só o pedido emitido por ela.
+  assert mascara_comprador(df, "Priscila").tolist() == [True, False, True, False]
+  # Os outros compradores não mudam.
+  assert mascara_comprador(df, "Sílvio").tolist() == [False, False, False, True]
+  assert fila_compartilhada_com("Dayana") == ["Priscila"]
+  assert fila_compartilhada_com("Priscila") == ["Dayana"]
+  assert fila_compartilhada_com("Ednilson") == []
+
+
+def test_snapshot_priscila_recebe_fila_da_dayana(resultado):
+  # No fixture a Dayana não tem item em aberto: a Priscila fica sem fila e sem pedido.
+  assert resultado["snapshot_atual"]["compradores"]["Priscila"] == {"total": 0, "sem_pedido": 0, "comprados": 0}
