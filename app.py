@@ -518,6 +518,7 @@ if df is not None:
         "Fora do Prazo": "#ef4444",
     }
     ordem_status_aberto = ["Fora do Prazo", "Atenção", "No Prazo"]
+    ROTULO_TOTAL_ABERTAS = "Total em aberto"
 
     def criar_dialog_solicitacoes_abertas(comp):
       # st.dialog identifica o elemento internamente pelo título + local de
@@ -715,14 +716,30 @@ if df is not None:
                 axis=1,
             )
 
+            # Barra "Total": todas as solicitações em aberto do comprador (100%),
+            # no topo do gráfico; clicar nela abre a lista completa.
+            comp_plot = pd.concat(
+                [
+                    comp_stats.assign(
+                        Status_Detalhado=comp_stats["Status_Detalhado"].astype(str)
+                    ),
+                    pd.DataFrame([{
+                        "Status_Detalhado": ROTULO_TOTAL_ABERTAS,
+                        "Quantidade": total_aberto,
+                        "Percentual": 100.0,
+                        "Texto_Label": f"{int(total_aberto)} (100%)",
+                    }]),
+                ],
+                ignore_index=True,
+            )
             fig_comp_ind = px.bar(
-                comp_stats,
+                comp_plot,
                 x="Percentual",
                 y="Status_Detalhado",
                 orientation="h",
                 text="Texto_Label",
                 color="Status_Detalhado",
-                color_discrete_map=color_status_map,
+                color_discrete_map={**color_status_map, ROTULO_TOTAL_ABERTAS: "#64748b"},
             )
             fig_comp_ind.update_traces(
                 # sem a caixa de informação ao passar o mouse: ela cobria a barra e atrapalhava o clique
@@ -742,19 +759,19 @@ if df is not None:
                 yaxis_title="",
                 plot_bgcolor="rgba(0,0,0,0)",
                 paper_bgcolor="rgba(0,0,0,0)",
-                height=158,
+                height=190,
                 font=dict(color=cor_texto_grafico),
                 margin=dict(l=5, r=25, t=6, b=36),
                 xaxis=dict(
                     showgrid=True,
                     gridcolor=tokens_tema["grade"],
-                    range=[0, max(comp_stats["Percentual"].max() * 1.35, 100)],
+                    range=[0, 135],  # a barra Total vai a 100% e precisa de espaço pro rótulo
                     tickfont=dict(size=8, color=cor_texto_grafico),
                 ),
                 yaxis=dict(
                     type="category",
                     categoryorder="array",
-                    categoryarray=ordem_status_aberto,
+                    categoryarray=ordem_status_aberto + [ROTULO_TOTAL_ABERTAS],
                     tickfont=dict(
                         family=familia_fonte_grafico,
                         size=9,
@@ -782,7 +799,9 @@ if df is not None:
             )
             if pontos_selecionados:
                 status_clicado = pontos_selecionados[0].get("y")
-                if status_clicado in comp_stats["Status_Detalhado"].values:
+                if status_clicado == ROTULO_TOTAL_ABERTAS:
+                  criar_dialog_solicitacoes_abertas(comp)(df_comp_aberto, "Total em aberto")
+                elif status_clicado in comp_stats["Status_Detalhado"].values:
                   df_status_clicado = df_comp_aberto[
                       df_comp_aberto["Status_Detalhado"] == status_clicado
                   ]
