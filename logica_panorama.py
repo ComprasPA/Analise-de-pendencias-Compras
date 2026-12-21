@@ -14,6 +14,8 @@ DataFrames/valores ja carregados (por quem os obteve, streamlit ou teste)
 e devolve DataFrames/valores calculados. A logica foi movida de app.py
 sem alteracoes de comportamento.
 """
+import unicodedata
+
 import numpy as np
 import pandas as pd
 
@@ -134,6 +136,32 @@ def rotulo_grupo(membros):
 def mascara_grupo(df, membros):
   """Linhas atribuídas a qualquer comprador do grupo (Comprador_Resp)."""
   return df["Comprador_Resp"].isin(list(membros))
+
+
+def _sem_acento(texto):
+  decomposto = unicodedata.normalize("NFKD", str(texto))
+  return "".join(c for c in decomposto if not unicodedata.combining(c)).casefold()
+
+
+def filtrar_busca(tabela, termo, colunas):
+  """Linhas de `tabela` em que TODAS as palavras de `termo` aparecem em alguma
+  das `colunas` (sem diferenciar maiúscula/acento; busca por trecho, então
+  "3201" acha o produto 0000003201). Termo vazio devolve a tabela inteira."""
+  palavras = _sem_acento(termo or "").split()
+  colunas = [c for c in colunas if c in tabela.columns]
+  if not palavras or not colunas:
+    return tabela
+  texto_linha = (
+      tabela[colunas]
+      .fillna("")
+      .astype(str)
+      .apply(lambda col: col.map(_sem_acento))
+      .agg(" | ".join, axis=1)
+  )
+  mascara = pd.Series(True, index=tabela.index)
+  for palavra in palavras:
+    mascara &= texto_linha.str.contains(palavra, regex=False)
+  return tabela[mascara]
 
 
 # Coluna da aba Pedidos com o "Nome Usuario" do MATA121 (gravada pelo import).

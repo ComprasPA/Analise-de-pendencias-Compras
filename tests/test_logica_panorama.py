@@ -4,6 +4,7 @@ import pytest
 from logica_panorama import (
     classificar_aging,
     comprador_por_usuario,
+    filtrar_busca,
     normalizar_criticidade,
     pedidos_fechados_por_mes,
     periodo_fechamento,
@@ -728,3 +729,51 @@ def test_prazo_conta_da_aprovacao_e_cai_na_emissao_quando_nao_ha():
   df = processar_panorama(sol, crit, _df_pedidos(), HOJE)["df"].set_index("SOLICITAÇÃO")
   assert df.loc["300001", "Days"] == 3    # 10/09 -> 13/09, não 12 dias da emissão
   assert df.loc["300002", "Days"] == 12   # sem aprovação: usa a emissão
+
+
+# --- filtrar_busca (campo de busca dos popups) ---------------------------------
+
+
+def _tabela_busca():
+  return pd.DataFrame({
+      "Solicitação": [143661, 143663, 143668],
+      "Cotação": ["022217", None, "022212"],
+      "PRODUTO": ["0000000008", "0000003201", "0000003868"],
+      "DESCRICAO": ["ÁGUA MINERAL 20 L", "GÁS COMERCIAL GLP", "CARTUCHO TONER MAGENTA"],
+      "Dias": [10, 10, 10],
+  })
+
+
+COLUNAS_BUSCA = ["Solicitação", "Cotação", "PRODUTO", "DESCRICAO"]
+
+
+def test_busca_vazia_devolve_tudo():
+  tabela = _tabela_busca()
+  assert len(filtrar_busca(tabela, "", COLUNAS_BUSCA)) == 3
+  assert len(filtrar_busca(tabela, "   ", COLUNAS_BUSCA)) == 3
+  assert len(filtrar_busca(tabela, None, COLUNAS_BUSCA)) == 3
+
+
+def test_busca_por_solicitacao_cotacao_e_produto_por_trecho():
+  tabela = _tabela_busca()
+  assert list(filtrar_busca(tabela, "143663", COLUNAS_BUSCA)["Solicitação"]) == [143663]
+  assert list(filtrar_busca(tabela, "022212", COLUNAS_BUSCA)["Solicitação"]) == [143668]
+  assert list(filtrar_busca(tabela, "3201", COLUNAS_BUSCA)["Solicitação"]) == [143663]
+
+
+def test_busca_ignora_maiuscula_e_acento():
+  tabela = _tabela_busca()
+  assert list(filtrar_busca(tabela, "agua", COLUNAS_BUSCA)["Solicitação"]) == [143661]
+  assert list(filtrar_busca(tabela, "GAS", COLUNAS_BUSCA)["Solicitação"]) == [143663]
+
+
+def test_busca_com_varias_palavras_exige_todas():
+  tabela = _tabela_busca()
+  assert list(filtrar_busca(tabela, "toner magenta", COLUNAS_BUSCA)["Solicitação"]) == [143668]
+  assert filtrar_busca(tabela, "toner agua", COLUNAS_BUSCA).empty
+
+
+def test_busca_nao_olha_colunas_fora_da_lista():
+  tabela = _tabela_busca()
+  # "Dias" não está nas colunas buscadas: "10" só acharia por acaso nos outros campos.
+  assert filtrar_busca(tabela, "10", ["Solicitação", "Cotação"]).empty

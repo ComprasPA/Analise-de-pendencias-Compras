@@ -24,6 +24,7 @@ from logica_panorama import (
     LIMITE_SLA_PADRAO,
     MAPA_COMPRADORES,
     GRUPOS_CARD,
+    filtrar_busca,
     mascara_grupo,
     rotulo_grupo,
     STATUS_FORA_DO_BACKLOG,
@@ -484,6 +485,11 @@ if df is not None:
           f"<div style='color: {cor_texto_grafico};'><b>{len(df_lista)} item(ns)</b> em <b>{qtd_scs} solicitação(ões)</b> de compra direta ainda pendentes{recorte}</div>",
           unsafe_allow_html=True,
       )
+      busca_cd = st.text_input(
+          "Buscar",
+          placeholder="Buscar solicitação, produto, descrição ou centro de custo…",
+          label_visibility="collapsed",
+      )
       colunas_cd = [
           c for c in [col_sc, "CENTRO DE CUSTO", "PRODUTO", "DESCRICAO", "Comprador_Resp", "Status_Detalhado", "Days"]
           if c in df_lista.columns
@@ -495,6 +501,10 @@ if df is not None:
               "Status_Detalhado": "Prazo", "Days": "Dias",
           })
           .sort_values("Dias", ascending=False)
+      )
+      tabela_cd = filtrar_busca(
+          tabela_cd, busca_cd,
+          ["Solicitação", "CENTRO DE CUSTO", "PRODUTO", "DESCRICAO"],
       )
       st.dataframe(
           tabela_cd, use_container_width=True, hide_index=True, height=420,
@@ -532,7 +542,14 @@ if df is not None:
       @st.dialog(f"Solicitações em Aberto — {comp}", width="large")
       def mostrar_solicitacoes_abertas_dialog(df_lista, status_clicado=None):
         rotulo = f"{comp} — {status_clicado}" if status_clicado else comp
-        st.markdown(f"**{rotulo}** — {len(df_lista)} item(ns)")
+        # Rótulo/contagem à esquerda e a busca à direita, na mesma linha.
+        col_rotulo, col_busca = st.columns([1, 1], vertical_alignment="center")
+        with col_busca:
+          busca = st.text_input(
+              "Buscar",
+              placeholder="Buscar solicitação, cotação, produto ou descrição…",
+              label_visibility="collapsed",
+          )
         colunas_disponiveis = [
             c
             for c in [col_sc, COL_COTACAO, "CENTRO DE CUSTO", "PRODUTO", "DESCRICAO", col_criticidade, "Days"]
@@ -548,6 +565,16 @@ if df is not None:
             })
             .sort_values("Dias", ascending=False)
         )
+        total_itens = len(tabela_dialog)
+        tabela_dialog = filtrar_busca(
+            tabela_dialog, busca,
+            ["Solicitação", "Cotação", "CENTRO DE CUSTO", "PRODUTO", "DESCRICAO"],
+        )
+        contagem = (
+            f"{len(tabela_dialog)} de {total_itens} item(ns)" if busca.strip()
+            else f"{total_itens} item(ns)"
+        )
+        col_rotulo.markdown(f"**{rotulo}** — {contagem}")
         st.dataframe(
             tabela_dialog, use_container_width=True, hide_index=True, height=420,
             column_config=estilo.colunas_centralizadas(
