@@ -286,7 +286,8 @@ if df is not None:
     )
 
     def criar_gauge(
-        titulo, valor, max_val, cor_barra, sufixo="", altura=130, title_size=10, rodape=None
+        titulo, valor, max_val, cor_barra, sufixo="", altura=130, title_size=10, rodape=None,
+        cor_trilho=None, margem=None,
     ):
       fig = go.Figure(
           go.Indicator(
@@ -311,7 +312,7 @@ if df is not None:
               gauge={
                   "axis": {"range": [None, max_val], "visible": False},
                   "bar": {"color": cor_barra, "thickness": 0.32},
-                  "bgcolor": tokens_tema["surface2"],
+                  "bgcolor": cor_trilho or tokens_tema["surface2"],
                   "borderwidth": 0,
               },
           )
@@ -324,7 +325,7 @@ if df is not None:
         )
       fig.update_layout(
           height=altura,
-          margin=dict(l=20, r=20, t=40, b=30 if rodape else 5),
+          margin=margem or dict(l=20, r=20, t=40, b=30 if rodape else 5),
           paper_bgcolor="rgba(0,0,0,0)",
           plot_bgcolor="rgba(0,0,0,0)",
       )
@@ -686,6 +687,10 @@ if df is not None:
               sufixo="%",
               altura=140,
               title_size=10,
+              # trilho visível: com o arco incompleto (ex.: 92,8%) o semicírculo
+              # parecia deslocado; margens equilibradas centram o conjunto no card
+              cor_trilho=tokens_tema["grade"],
+              margem=dict(l=20, r=20, t=34, b=16),
           )
           st.plotly_chart(
               fig_gauge,
@@ -739,7 +744,7 @@ if df is not None:
                 orientation="h",
                 text="Texto_Label",
                 color="Status_Detalhado",
-                color_discrete_map={**color_status_map, ROTULO_TOTAL_ABERTAS: "#64748b"},
+                color_discrete_map={**color_status_map, ROTULO_TOTAL_ABERTAS: "#2563eb"},
             )
             fig_comp_ind.update_traces(
                 # sem a caixa de informação ao passar o mouse: ela cobria a barra e atrapalhava o clique

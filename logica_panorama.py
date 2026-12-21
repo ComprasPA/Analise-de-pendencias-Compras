@@ -14,11 +14,13 @@ DataFrames/valores ja carregados (por quem os obteve, streamlit ou teste)
 e devolve DataFrames/valores calculados. A logica foi movida de app.py
 sem alteracoes de comportamento.
 """
+import numpy as np
 import pandas as pd
 
 COL_SC = "SOLICITAÇÃO"
 COL_CC = "CENTRO DE CUSTO"
 COL_DT_EMISSAO = "DATA EMISSAO"
+COL_DT_APROVACAO = "DATA APROVACAO"
 COL_PEDIDO_NUM = "PEDIDO"
 COL_CRITICIDADE = "CRITICIDADE"
 COL_COTACAO = "COTAÇÃO"
@@ -71,15 +73,58 @@ STATUS_FORA_DO_BACKLOG = {
 LIMITE_SLA_DIAS = {"EMERGENCIAL": 3, "ROTINEIRA": 15}
 LIMITE_SLA_PADRAO = 15
 
+# O prazo conta a partir da DATA DE APROVAÇÃO da solicitação (regra do usuário,
+# 2026-12-18; antes contava da emissão). Rotineira: 15 dias corridos;
+# Emergencial: 3 dias ÚTEIS (seg-sex, sem feriados). Sem data de aprovação na
+# linha, cai na data de emissão.
+CRITICIDADES_DIAS_UTEIS = {"EMERGENCIAL"}
+
+# Feriados que não contam como dia útil (nacionais + Manaus/Amazonas).
+# Precisa de manutenção anual: acrescentar o ano seguinte em dezembro.
+FERIADOS = [
+    # 2026
+    "2026-01-01", "2026-02-16", "2026-02-17", "2026-04-03", "2026-04-21",
+    "2026-05-01", "2026-06-04", "2026-09-05", "2026-09-07", "2026-10-12",
+    "2026-10-24", "2026-11-02", "2026-11-20", "2026-12-25",
+    # 2027
+    "2027-01-01", "2027-02-08", "2027-02-09", "2027-03-26", "2027-04-21",
+    "2027-05-01", "2027-05-27", "2027-09-05", "2027-09-07", "2027-10-12",
+    "2027-10-24", "2027-11-02", "2027-11-20", "2027-12-25",
+]
+
+
+def dias_desde(inicio, hoje, criticidade):
+  """Idade em dias (int) de cada linha: corridos, ou úteis nas criticidades de
+  CRITICIDADES_DIAS_UTEIS. `inicio` = Série de datas (NaT vira 0 dia)."""
+  hoje_d = np.datetime64(pd.Timestamp(hoje).date(), "D")
+  inicio_ok = inicio.notna()
+  ini = inicio.fillna(pd.Timestamp(hoje)).values.astype("datetime64[D]")
+  corridos = (hoje_d - ini).astype(int)
+  uteis = np.busday_count(ini, hoje_d, holidays=FERIADOS)
+  eh_util = criticidade.astype(str).str.strip().str.upper().isin(CRITICIDADES_DIAS_UTEIS).values
+  dias = np.where(eh_util, uteis, corridos)
+  dias = np.where(inicio_ok.values, dias, 0)
+  return pd.Series(np.clip(dias, 0, None), index=inicio.index).astype(int)
+
 COMPRADORES = ["Ednilson", "Dayana", "Sílvio", "Priscila"]
 COMPRADORES_SNAPSHOT = COMPRADORES
 COMPRADOR_PADRAO = "Dayana"
 
-# Cards do bloco DESEMPENHO INDIVIDUAL (2026-12-17): Dayana e Priscila dividem
-# os mesmos centros de custo (regra provisória), então aparecem num card só,
-# "Dayana / Priscila" - a fila (itens sem Pedido) é a dos CCs atribuídos e os
+# Nova atribuição por centro de custo, a partir de 21/12/2026 (regra do usuário):
+# a Dayana deixa os CCs que atendia e passa a dividir com o Sílvio os CCs dele
+# (o card vira "Sílvio / Dayana"); os CCs que eram dela (todos os sem dono
+# definido + o 1246) ficam com a Priscila; o CC 3006 é do Sílvio/Dayana.
+# O histórico NÃO muda: só a fila em aberto (itens ainda sem Pedido) usa a
+# regra nova; itens já atendidos mantêm o comprador da regra antiga.
+VIGENCIA_NOVA_ATRIBUICAO = pd.Timestamp("2026-12-21")
+MAPA_COMPRADORES_VIGENTE = {**MAPA_COMPRADORES, "1246": "Priscila", "3006": "Sílvio"}
+COMPRADOR_PADRAO_VIGENTE = "Priscila"
+
+# Cards do bloco DESEMPENHO INDIVIDUAL: Sílvio e Dayana dividem os mesmos
+# centros de custo (desde 2026-12-21), então aparecem num card só,
+# "Sílvio / Dayana" - a fila (itens sem Pedido) é a dos CCs atribuídos e os
 # pedidos contam para quem emitiu (Comprador_Resp). Os demais seguem 1 por card.
-GRUPOS_CARD = [("Ednilson",), ("Dayana", "Priscila"), ("Sílvio",)]
+GRUPOS_CARD = [("Ednilson",), ("Sílvio", "Dayana"), ("Priscila",)]
 
 
 def rotulo_grupo(membros):
@@ -122,8 +167,11 @@ def _usuario_normalizado(valor):
   return "".join(c for c in str(valor).upper() if c.isalnum()) if pd.notna(valor) else ""
 
 
-def comprador_por_cc(ccs):
-  """Série de CC (texto, sem '.0') -> comprador pela regra do centro de custo."""
+def comprador_por_cc(ccs, vigente=False):
+  """Série de CC (texto, sem '.0') -> comprador pela regra do centro de custo.
+  vigente=True usa a atribuição nova (a partir de VIGENCIA_NOVA_ATRIBUICAO)."""
+  if vigente:
+    return ccs.map(MAPA_COMPRADORES_VIGENTE).fillna(COMPRADOR_PADRAO_VIGENTE)
   return ccs.map(MAPA_COMPRADORES).fillna(COMPRADOR_PADRAO)
 
 
@@ -238,6 +286,13 @@ def processar_panorama(df, df_criticidade, df_pedidos, hoje):
   df[col_dt_emissao] = pd.to_datetime(
       df[col_dt_emissao], errors="coerce", dayfirst=True
   )
+  if COL_DT_APROVACAO in df.columns:
+    df[COL_DT_APROVACAO] = pd.to_datetime(
+        df[COL_DT_APROVACAO], errors="coerce", dayfirst=True
+    )
+    df["Data_Inicio_SLA"] = df[COL_DT_APROVACAO].fillna(df[col_dt_emissao])
+  else:
+    df["Data_Inicio_SLA"] = df[col_dt_emissao]
 
   df["CC_clean"] = (
       pd.to_numeric(df[col_cc], errors="coerce")
@@ -302,9 +357,7 @@ def processar_panorama(df, df_criticidade, df_pedidos, hoje):
   else:
     df[col_cotacao] = ""
 
-  df["Days"] = (
-      (hoje - df[col_dt_emissao]).dt.days.clip(lower=0).fillna(0).astype(int)
-  )
+  df["Days"] = dias_desde(df["Data_Inicio_SLA"], hoje, df[col_criticidade])
 
   # Pedido Gerado = Atendida, sempre - seja porque a própria célula
   # PEDIDO da Solicitação já tem número, seja porque já existe uma linha
@@ -368,6 +421,14 @@ def processar_panorama(df, df_criticidade, df_pedidos, hoje):
   df.loc[mask_sem_pedido, "Status_Detalhado"] = df.loc[mask_sem_pedido].apply(
       classificar_aging, axis=1
   )
+
+  # Atribuição nova de CCs (a partir de 21/12/2026): só a fila em aberto muda
+  # de comprador; o que já foi atendido mantém o comprador antigo (histórico).
+  if pd.Timestamp(hoje) >= VIGENCIA_NOVA_ATRIBUICAO:
+    em_aberto = df["Status_Detalhado"] != "Atendidas"
+    df.loc[em_aberto, "Comprador_Resp"] = comprador_por_cc(
+        df.loc[em_aberto, "CC_clean"], vigente=True
+    )
 
   # Compra direta não é backlog de compra (não passa por cotação/fila): fica
   # fora de todos os totais "em aberto" - volumetria, gauges, TOP 10 CC,

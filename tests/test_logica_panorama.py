@@ -171,8 +171,9 @@ def test_totais_do_backlog_em_aberto(resultado):
 
 
 def test_sla_medio_geral_rotineira_e_emergencial(resultado):
-  # Emergencial em aberto: só A, 43 dias -> média 43.
-  assert resultado["sla_geral_emg"] == 43
+  # Emergencial em aberto: só A (01/08 -> 13/09). Emergencial conta dias ÚTEIS:
+  # 30 dias de semana menos o feriado de 07/09 = 29 (corridos seriam 43).
+  assert resultado["sla_geral_emg"] == 29
   # Rotineira em aberto: E e F, 24 dias cada -> média 24.
   assert resultado["sla_geral_rot"] == 24
 
@@ -643,11 +644,87 @@ def test_compra_direta_fica_fora_dos_totais_em_aberto():
   assert r["sem_pedido_total"] == base["sem_pedido_total"] - 1
 
 
-# --- Card único Dayana / Priscila (2026-12-17) --------------------------------
+# --- Cards e atribuição nova de CCs (vigência 21/12/2026) ----------------------
 
-def test_card_dayana_priscila_agrupa_os_dois_e_mantem_os_outros():
+def test_cards_sao_ednilson_silvio_dayana_e_priscila():
   from logica_panorama import GRUPOS_CARD, mascara_grupo, rotulo_grupo
   df = pd.DataFrame({"Comprador_Resp": ["Dayana", "Priscila", "Sílvio", "Ednilson"]})
-  assert [rotulo_grupo(g) for g in GRUPOS_CARD] == ["Ednilson", "Dayana / Priscila", "Sílvio"]
-  assert mascara_grupo(df, ("Dayana", "Priscila")).tolist() == [True, True, False, False]
-  assert mascara_grupo(df, ("Sílvio",)).tolist() == [False, False, True, False]
+  assert [rotulo_grupo(g) for g in GRUPOS_CARD] == ["Ednilson", "Sílvio / Dayana", "Priscila"]
+  assert mascara_grupo(df, ("Sílvio", "Dayana")).tolist() == [True, False, True, False]
+  assert mascara_grupo(df, ("Priscila",)).tolist() == [False, True, False, False]
+
+
+def test_comprador_por_cc_regra_antiga_e_vigente():
+  from logica_panorama import comprador_por_cc
+  ccs = pd.Series(["1225", "1246", "1223", "3006", "1238"])
+  assert comprador_por_cc(ccs).tolist() == ["Sílvio", "Dayana", "Dayana", "Dayana", "Ednilson"]
+  assert comprador_por_cc(ccs, vigente=True).tolist() == ["Sílvio", "Priscila", "Priscila", "Sílvio", "Ednilson"]
+
+
+def _sol_vigencia():
+  sol = pd.DataFrame({
+      "SOLICITAÇÃO": ["400001", "400002", "400003", "400004"],
+      "CENTRO DE CUSTO": ["1223", "1223", "3006", "1225"],   # 2 sem dono (era Dayana), 3006, Sílvio
+      "DATA EMISSAO": ["01/12/2026"] * 4,
+      "PEDIDO": ["", "4500999", "", ""],                     # 400002 já virou pedido
+      "STATUS": ["", "", "", ""],
+      "PRODUTO": ["P1", "P2", "P3", "P4"],
+  })
+  crit = pd.DataFrame({"Solicitacao": sol["SOLICITAÇÃO"], "Criticidade": ["ROTINEIRA"] * 4})
+  return sol, crit
+
+
+def test_antes_da_vigencia_tudo_segue_a_regra_antiga():
+  sol, crit = _sol_vigencia()
+  df = processar_panorama(sol, crit, _df_pedidos(), pd.Timestamp("2026-12-20"))["df"].set_index("SOLICITAÇÃO")
+  assert df["Comprador_Resp"].to_dict() == {"400001": "Dayana", "400002": "Dayana", "400003": "Dayana", "400004": "Sílvio"}
+
+
+def test_a_partir_da_vigencia_so_a_fila_aberta_muda_e_o_historico_fica():
+  sol, crit = _sol_vigencia()
+  df = processar_panorama(sol, crit, _df_pedidos(), pd.Timestamp("2026-12-21"))["df"].set_index("SOLICITAÇÃO")
+  assert df.loc["400001", "Comprador_Resp"] == "Priscila"   # fila aberta dos CCs da Dayana -> Priscila
+  assert df.loc["400003", "Comprador_Resp"] == "Sílvio"     # 3006 -> Sílvio / Dayana
+  assert df.loc["400004", "Comprador_Resp"] == "Sílvio"
+  assert df.loc["400002", "Comprador_Resp"] == "Dayana"     # já atendido: histórico preservado
+
+
+# --- Prazo conta da APROVAÇÃO; Emergencial em dias úteis (2026-12-18) ----------
+
+def test_dias_emergencial_sao_uteis_e_rotineira_corrida():
+  from logica_panorama import dias_desde
+  # 2026-12-04 (sexta) -> 2026-12-09 (quarta)
+  inicio = pd.Series(pd.to_datetime(["2026-12-04", "2026-12-04"]))
+  crit = pd.Series(["EMERGENCIAL", "ROTINEIRA"])
+  assert dias_desde(inicio, pd.Timestamp("2026-12-09"), crit).tolist() == [3, 5]
+
+
+def test_dias_uteis_pulam_fim_de_semana_e_feriado():
+  from logica_panorama import dias_desde
+  crit = pd.Series(["EMERGENCIAL"])
+  # sexta 20/11/2026 é feriado (Consciência Negra): qui 19 -> seg 23 = só o dia 19 e... 
+  inicio = pd.Series(pd.to_datetime(["2026-11-19"]))
+  assert dias_desde(inicio, pd.Timestamp("2026-11-23"), crit).tolist() == [1]
+
+
+def test_dias_sem_data_ou_data_futura_viram_zero():
+  from logica_panorama import dias_desde
+  inicio = pd.Series(pd.to_datetime([None, "2026-12-30"]))
+  crit = pd.Series(["ROTINEIRA", "EMERGENCIAL"])
+  assert dias_desde(inicio, pd.Timestamp("2026-12-18"), crit).tolist() == [0, 0]
+
+
+def test_prazo_conta_da_aprovacao_e_cai_na_emissao_quando_nao_ha():
+  sol = pd.DataFrame({
+      "SOLICITAÇÃO": ["300001", "300002"],
+      "CENTRO DE CUSTO": ["1225", "1225"],
+      "DATA EMISSAO": ["01/09/2026", "01/09/2026"],
+      "DATA APROVACAO": ["10/09/2026", ""],   # a 2ª não tem aprovação
+      "PEDIDO": ["", ""],
+      "STATUS": ["", ""],
+      "PRODUTO": ["P1", "P2"],
+  })
+  crit = pd.DataFrame({"Solicitacao": ["300001", "300002"], "Criticidade": ["ROTINEIRA", "ROTINEIRA"]})
+  df = processar_panorama(sol, crit, _df_pedidos(), HOJE)["df"].set_index("SOLICITAÇÃO")
+  assert df.loc["300001", "Days"] == 3    # 10/09 -> 13/09, não 12 dias da emissão
+  assert df.loc["300002", "Days"] == 12   # sem aprovação: usa a emissão
