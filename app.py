@@ -1,5 +1,6 @@
 import base64
 import datetime
+import importlib
 import io
 from pathlib import Path
 import json
@@ -13,6 +14,17 @@ from google.oauth2.service_account import Credentials
 
 import estilo
 import indicadores_mercado
+import logica_criticidade
+import logica_panorama
+import painel_criticidade
+
+# No Streamlit Cloud, depois de um push o app.py é relido mas os módulos locais
+# já importados ficam na memória do processo (ImportError "cannot import name
+# ..." até alguém fazer Reboot app). Recarregar aqui, na ordem das dependências,
+# faz cada deploy valer sozinho. São módulos leves, o custo é desprezível.
+for _modulo in (logica_criticidade, logica_panorama, estilo, indicadores_mercado, painel_criticidade):
+  importlib.reload(_modulo)
+
 from painel_criticidade import renderizar_criticidade_solicitacoes
 from logica_criticidade import rotulo_mes
 from logica_panorama import (
