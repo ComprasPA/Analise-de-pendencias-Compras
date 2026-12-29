@@ -564,7 +564,7 @@ if df is not None:
           )
         colunas_disponiveis = [
             c
-            for c in [col_sc, COL_COTACAO, "CENTRO DE CUSTO", "PRODUTO", "DESCRICAO", col_criticidade, "Days"]
+            for c in [col_criticidade, col_sc, COL_COTACAO, "CENTRO DE CUSTO", "PRODUTO", "DESCRICAO", "Days"]
             if c in df_lista.columns
         ]
         tabela_dialog = (
@@ -587,12 +587,17 @@ if df is not None:
             else f"{total_itens} item(ns)"
         )
         col_rotulo.markdown(f"**{rotulo}** — {contagem}")
+        config_colunas = estilo.colunas_centralizadas(
+            tabela_dialog,
+            ["Solicitação", "Cotação", "CENTRO DE CUSTO", "PRODUTO", "Dias"],
+        )
+        # Primeira coluna, na largura de "EMERGENCIAL".
+        config_colunas["Criticidade"] = st.column_config.TextColumn(
+            "Criticidade", alignment="center", width=130
+        )
         st.dataframe(
             tabela_dialog, use_container_width=True, hide_index=True, height=420,
-            column_config=estilo.colunas_centralizadas(
-                tabela_dialog,
-                ["Solicitação", "Cotação", "CENTRO DE CUSTO", "PRODUTO", "Dias"],
-            ),
+            column_config=config_colunas,
         )
 
       return mostrar_solicitacoes_abertas_dialog
