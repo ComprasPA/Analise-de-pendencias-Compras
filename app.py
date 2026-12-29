@@ -1007,7 +1007,7 @@ if df is not None:
         )
 
     st.markdown("---")
-    _, crit_status_c1, crit_status_c2, crit_status_c3 = st.columns([0.15, 2.0, 0.85, 1.15])
+    crit_status_c1, crit_status_c2, crit_status_c3 = st.columns([2.15, 0.85, 1.15])
 
     with crit_status_c1:
       st.markdown(
