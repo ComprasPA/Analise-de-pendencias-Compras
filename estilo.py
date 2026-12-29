@@ -182,6 +182,10 @@ div[data-testid="stDialog"] > div { width: 96vw !important; max-width: 96vw !imp
 .stDataFrame td, .stDataFrame th { font-size: .82rem !important; }
 div[data-testid="stDataFrame"] { max-width: 60% !important; margin-left: auto !important; margin-right: auto !important; }
 .st-key-itens_criticos_wrap div[data-testid="stDataFrame"] { max-width: 100% !important; margin: 0 !important; }
+/* compras diretas: o cartao e o container (grafico + dica dentro), nao o grafico */
+.st-key-compras_diretas_wrap { background: var(--surface); border: 1px solid var(--border); border-radius: 14px;
+  box-shadow: var(--shadow); box-sizing: border-box; height: 320px; flex: 0 0 320px !important; overflow: hidden; gap: 0 !important; }
+.st-key-compras_diretas_wrap div[data-testid="stPlotlyChart"] { background: transparent; border: 0; border-radius: 0; box-shadow: none; }
 div[data-testid="stDialog"] div[data-testid="stDataFrame"] { max-width: 100% !important; margin: 0 !important; }
 """
 

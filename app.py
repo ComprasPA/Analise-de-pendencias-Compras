@@ -1141,10 +1141,10 @@ if df is not None:
             yaxis_title="Qtd. ITENS",
             plot_bgcolor="rgba(0,0,0,0)",
             paper_bgcolor="rgba(0,0,0,0)",
-            height=300,
+            height=290,
             bargap=0.25,
             font=dict(color=cor_texto_grafico),
-            margin=dict(t=24),
+            margin=dict(t=24, b=32),
             xaxis=dict(
                 showgrid=False,
                 tickfont=dict(size=11, family=familia_fonte_grafico, color=cor_texto_grafico),
@@ -1155,18 +1155,20 @@ if df is not None:
                 range=[0, max(int(cont_cd.max()) * 1.2, 1)],
             ),
         )
-        evento_cd = st.plotly_chart(
-            fig_cd,
-            use_container_width=True,
-            config={"displayModeBar": False},
-            key="plotly_compras_diretas_pendentes",
-            on_select="rerun",
-            selection_mode="points",
-        )
-        st.markdown(
-            "<div style='text-align: center; font-size: 0.68rem; color: #64748b; margin-top: -8px;'>💡 Clique numa barra pra ver as solicitações</div>",
-            unsafe_allow_html=True,
-        )
+        # Gráfico + dica na mesma caixa, na altura das vizinhas (estilo.py).
+        with st.container(key="compras_diretas_wrap"):
+          evento_cd = st.plotly_chart(
+              fig_cd,
+              use_container_width=True,
+              config={"displayModeBar": False},
+              key="plotly_compras_diretas_pendentes",
+              on_select="rerun",
+              selection_mode="points",
+          )
+          st.markdown(
+              "<div style='text-align: center; font-size: 0.68rem; color: #64748b;'>💡 Clique numa barra pra ver as solicitações</div>",
+              unsafe_allow_html=True,
+          )
         pontos_cd = evento_cd.get("selection", {}).get("points", []) if evento_cd else []
         if pontos_cd:
           status_cd = pontos_cd[0].get("x")
