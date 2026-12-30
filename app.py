@@ -1106,11 +1106,16 @@ if df is not None:
           [col_sc, "CC_clean", "Days"]
       ].head(8)
       top_critical.columns = ["Nº SC", "C. CUSTO", "ATRASO"]
+      # Itens ainda pendentes de cada solicitação (mesma base do backlog).
+      top_critical.insert(
+          2, "ITENS", top_critical["Nº SC"].map(df_aberto[col_sc].value_counts())
+      )
       top_critical["ATRASO"] = top_critical["ATRASO"].astype(str) + " DIAS 🔥"
       # Mesma altura do gráfico ao lado (320px) pra as duas caixas alinharem.
       with st.container(key="itens_criticos_wrap"):
         st.dataframe(
-            top_critical, use_container_width=True, height=320, hide_index=True
+            top_critical, use_container_width=True, height=320, hide_index=True,
+            column_config=estilo.colunas_centralizadas(top_critical, ["ITENS"]),
         )
 
     with crit_status_c3:
