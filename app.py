@@ -1007,7 +1007,7 @@ if df is not None:
         )
 
     st.markdown("---")
-    crit_status_c1, crit_status_c2, crit_status_c3 = st.columns([2.15, 0.85, 1.15])
+    crit_status_c1, crit_status_c2, crit_status_c3 = st.columns([1.9, 1.1, 1.15])
 
     with crit_status_c1:
       st.markdown(
@@ -1106,16 +1106,21 @@ if df is not None:
           [col_sc, "CC_clean", "Days"]
       ].head(8)
       top_critical.columns = ["Nº SC", "C. CUSTO", "ATRASO"]
-      # Itens ainda pendentes de cada solicitação (mesma base do backlog).
+      # "12/20" (com zero à esquerda: "01/02"): itens ainda pendentes (mesma base do backlog) sobre o total
+      # de itens da solicitação, contando os já atendidos.
+      sc_de_cada_item = df[col_sc].astype(str).str.split(".").str[0].str.zfill(6)
+      pendentes = top_critical["Nº SC"].map(df_aberto[col_sc].value_counts())
+      total = top_critical["Nº SC"].map(sc_de_cada_item.value_counts())
       top_critical.insert(
-          2, "ITENS", top_critical["Nº SC"].map(df_aberto[col_sc].value_counts())
+          2, "PEND/ITENS",
+          pendentes.astype(str).str.zfill(2) + "/" + total.astype(str).str.zfill(2),
       )
       top_critical["ATRASO"] = top_critical["ATRASO"].astype(str) + " DIAS 🔥"
       # Mesma altura do gráfico ao lado (320px) pra as duas caixas alinharem.
       with st.container(key="itens_criticos_wrap"):
         st.dataframe(
             top_critical, use_container_width=True, height=320, hide_index=True,
-            column_config=estilo.colunas_centralizadas(top_critical, ["ITENS"]),
+            column_config=estilo.colunas_centralizadas(top_critical, list(top_critical.columns)),
         )
 
     with crit_status_c3:
